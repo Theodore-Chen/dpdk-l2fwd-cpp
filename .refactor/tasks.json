@@ -218,7 +218,7 @@
         "src/signal/signal_handler.cpp",
         "tests/unit/signal/test_signal_handler.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T007",
