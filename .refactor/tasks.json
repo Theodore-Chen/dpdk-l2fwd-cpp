@@ -190,7 +190,7 @@
         "src/config/runtime_config.cpp",
         "tests/unit/config/test_runtime_config.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T006",
