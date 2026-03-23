@@ -25,6 +25,7 @@ HUGEPAGES_COUNT=1024          # 1024 x 2MB = 2GB
 HUGEPAGES_SIZE="2048kB"       # 2MB 大页
 ISOLATED_CPUS="2-5"           # 隔离的 CPU 核心
 HUGETLBFS_MOUNT="/dev/hugepages"
+HUGETLBFS_MODE="1777"         # 挂载权限模式：所有人可读写
 
 # 打印函数
 info() {
@@ -87,11 +88,11 @@ mount_hugetlbfs() {
     # 创建挂载点
     mkdir -p "${HUGETLBFS_MOUNT}"
 
-    # 挂载 hugetlbfs
-    mount -t hugetlbfs nodev "${HUGETLBFS_MOUNT}"
+    # 挂载 hugetlbfs（带权限模式）
+    mount -t hugetlbfs nodev "${HUGETLBFS_MOUNT}" -o mode=${HUGETLBFS_MODE}
 
     if [[ $? -eq 0 ]]; then
-        info "hugetlbfs 挂载成功: ${HUGETLBFS_MOUNT}"
+        info "hugetlbfs 挂载成功: ${HUGETLBFS_MOUNT} (mode=${HUGETLBFS_MODE})"
     else
         error "hugetlbfs 挂载失败"
     fi
@@ -153,14 +154,19 @@ configure_user_permissions() {
 
     local username=${SUDO_USER:-$USER}
 
-    # 将用户添加到 hugepages 组
-    if getent group hugepages > /dev/null 2>&1; then
-        usermod -aG hugepages "${username}" 2>/dev/null || true
-        info "用户 ${username} 已添加到 hugepages 组"
+    # 确保 hugepages 组存在
+    if ! getent group hugepages > /dev/null 2>&1; then
+        groupadd hugepages 2>/dev/null || true
+        info "创建 hugepages 组"
     fi
 
-    # 设置 hugetlbfs 权限
-    chmod 755 "${HUGETLBFS_MOUNT}" 2>/dev/null || true
+    # 将用户添加到 hugepages 组
+    usermod -aG hugepages "${username}" 2>/dev/null || true
+    info "用户 ${username} 已添加到 hugepages 组"
+
+    # 设置 hugetlbfs 权限（确保挂载后权限正确）
+    chmod ${HUGETLBFS_MODE} "${HUGETLBFS_MOUNT}" 2>/dev/null || true
+    info "hugetlbfs 权限设置为 ${HUGETLBFS_MODE}"
 }
 
 # 验证配置
@@ -213,7 +219,7 @@ persist_configuration() {
 
         # 添加 hugetlbfs 到 /etc/fstab
         if ! grep -q "hugetlbfs" /etc/fstab 2>/dev/null; then
-            echo "hugetlbfs ${HUGETLBFS_MOUNT} hugetlbfs mode=1770 0 0" >> /etc/fstab
+            echo "hugetlbfs ${HUGETLBFS_MOUNT} hugetlbfs mode=${HUGETLBFS_MODE} 0 0" >> /etc/fstab
             info "hugetlbfs 挂载已添加到 /etc/fstab"
         fi
 
@@ -238,6 +244,7 @@ show_help() {
     echo "  - 大页内存: ${HUGEPAGES_COUNT} x 2MB = $((HUGEPAGES_COUNT * 2))MB"
     echo "  - CPU 隔离: 核心 ${ISOLATED_CPUS}（需要 GRUB 配置）"
     echo "  - hugetlbfs 挂载点: ${HUGETLBFS_MOUNT}"
+    echo "  - hugetlbfs 权限模式: ${HUGETLBFS_MODE}（普通用户可读写）"
     echo "  - VFIO 内核模块"
     echo ""
     echo "注意:"

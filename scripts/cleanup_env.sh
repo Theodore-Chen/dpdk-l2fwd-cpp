@@ -22,6 +22,7 @@ NC='\033[0m' # No Color
 # 配置参数
 HUGEPAGES_SIZE="2048kB"
 HUGETLBFS_MOUNT="/dev/hugepages"
+HUGETLBFS_MODE="1777"         # 挂载权限模式：与 setup_env.sh 保持一致
 
 # 打印函数
 info() {
