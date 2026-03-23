@@ -243,9 +243,10 @@
       "estimated_hours": 2,
       "files": [
         "src/stats/stats_printer.hpp",
-        "src/stats/stats_printer.cpp"
+        "src/stats/stats_printer.cpp",
+        "tests/unit/stats/test_stats_printer.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T008",
