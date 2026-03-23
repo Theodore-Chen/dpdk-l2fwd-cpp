@@ -504,7 +504,7 @@
         "src/forwarding/l2_forwarder.cpp",
         "tests/unit/forwarding/test_l2_forwarder.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T017",
