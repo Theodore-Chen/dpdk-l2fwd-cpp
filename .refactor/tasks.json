@@ -360,7 +360,7 @@
         "src/core/port_manager.cpp",
         "tests/unit/core/test_port_manager.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T012",
