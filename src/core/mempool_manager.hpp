@@ -16,6 +16,12 @@
 #include "dpdk/mempool.hpp"
 
 
+// 取消 DPDK 宏定义，避免与 common::SOCKET_ID_ANY 常量冲突
+#ifdef SOCKET_ID_ANY
+#undef SOCKET_ID_ANY
+#endif
+
+
 namespace l2fwd {
 namespace core {
 

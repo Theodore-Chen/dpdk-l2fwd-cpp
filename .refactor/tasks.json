@@ -416,7 +416,7 @@
         "src/core/lcore_scheduler.cpp",
         "tests/unit/core/test_lcore_scheduler.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T014",
@@ -444,7 +444,7 @@
         "src/core/tx_buffer.cpp",
         "tests/unit/core/test_tx_buffer.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T015",
