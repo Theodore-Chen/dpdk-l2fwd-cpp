@@ -286,7 +286,8 @@ TEST(TxBufferTest, ValidateConfig) {
 /// @brief 测试 needs_flush
 TEST(TxBufferTest, NeedsFlush) {
     TxBufferConfig config;
-    config.flush_interval_cycles = 100;
+    // 使用足够大的间隔（在有效范围内），确保刚创建时不需要刷新
+    config.flush_interval_cycles = 200000000;  // 2亿周期，在有效范围内
     TxBuffer tx_buffer(0, 0, config);
 
     // 刚创建，不需要刷新

@@ -473,7 +473,7 @@
         "src/forwarding/port_stats.cpp",
         "tests/unit/forwarding/test_port_stats.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T016",
