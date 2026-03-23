@@ -1,0 +1,189 @@
+{
+  "roles": [
+    {
+      "name": "initializer",
+      "description": "项目基础设施和集成专家",
+      "responsibilities": [
+        "CMake构建系统配置",
+        "项目初始化流程",
+        "EAL初始化封装",
+        "信号处理模块",
+        "主函数集成",
+        "模块间依赖协调"
+      ],
+      "skills": [
+        "CMake脚本编写",
+        "DPDK EAL初始化流程",
+        "Linux信号处理",
+        "模块集成和依赖管理"
+      ],
+      "assigned_tasks": ["T001", "T003", "T006", "T008", "T017"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": true
+      }
+    },
+    {
+      "name": "config",
+      "description": "配置管理和命令行解析专家",
+      "responsibilities": [
+        "命令行参数解析",
+        "运行时配置管理",
+        "配置验证",
+        "统计信息打印"
+      ],
+      "skills": [
+        "命令行解析库使用",
+        "配置管理模式",
+        "参数验证",
+        "格式化输出"
+      ],
+      "assigned_tasks": ["T004", "T005", "T007"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": false
+      }
+    },
+    {
+      "name": "port",
+      "description": "端口管理和DPDK ethdev封装专家",
+      "responsibilities": [
+        "DPDK ethdev API封装",
+        "端口初始化和配置",
+        "端口状态管理",
+        "队列配置"
+      ],
+      "skills": [
+        "DPDK ethdev API",
+        "网卡驱动配置",
+        "MAC地址管理",
+        "Promiscuous模式"
+      ],
+      "assigned_tasks": ["T009", "T011"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": true,
+        "require_hardware_for_integration": true,
+        "require_hardware_for_system": true
+      }
+    },
+    {
+      "name": "memory",
+      "description": "内存池管理专家",
+      "responsibilities": [
+        "DPDK mempool API封装",
+        "内存池创建和管理",
+        "mbuf配置",
+        "内存使用优化"
+      ],
+      "skills": [
+        "DPDK mempool API",
+        "大页内存管理",
+        "内存池性能调优",
+        "NUMA感知"
+      ],
+      "assigned_tasks": ["T010", "T012"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": true,
+        "require_hugepages": true
+      }
+    },
+    {
+      "name": "forwarding",
+      "description": "数据包转发核心逻辑专家",
+      "responsibilities": [
+        "L2转发逻辑实现",
+        "MAC地址学习",
+        "RX/TX burst处理",
+        "TX缓冲区管理",
+        "lcore调度",
+        "统计收集"
+      ],
+      "skills": [
+        "DPDK数据面开发",
+        "包处理优化",
+        "无锁数据结构",
+        "CPU亲和性",
+        "性能调优"
+      ],
+      "assigned_tasks": ["T013", "T014", "T015", "T016"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": true,
+        "require_hardware_for_integration": true,
+        "require_hardware_for_system": true,
+        "noexcept_required": true
+      }
+    },
+    {
+      "name": "test",
+      "description": "测试框架和质量保证专家",
+      "responsibilities": [
+        "GTest框架配置",
+        "单元测试编写",
+        "集成测试设计",
+        "系统测试执行",
+        "代码覆盖率分析",
+        "静态分析工具配置"
+      ],
+      "skills": [
+        "Google Test框架",
+        "Mock对象设计",
+        "测试覆盖率工具",
+        "cppcheck/clang-tidy",
+        "性能测试"
+      ],
+      "assigned_tasks": ["T002", "T018", "T019"],
+      "constraints": {
+        "allow_file_write": true,
+        "allow_bash": true,
+        "require_dpdk": true,
+        "require_hardware_for_system_tests": true
+      }
+    }
+  ],
+  "collaboration": {
+    "description": "Subagent 之间的协作规则",
+    "dependencies": {
+      "initializer": {
+        "provides": ["构建系统", "EAL初始化", "信号处理"],
+        "consumes": []
+      },
+      "config": {
+        "provides": ["配置管理", "命令行解析"],
+        "consumes": ["公共类型"]
+      },
+      "port": {
+        "provides": ["端口管理", "ethdev封装"],
+        "consumes": ["EAL初始化", "内存池"]
+      },
+      "memory": {
+        "provides": ["内存池管理"],
+        "consumes": ["EAL初始化"]
+      },
+      "forwarding": {
+        "provides": ["数据包转发"],
+        "consumes": ["端口管理", "内存池", "lcore调度", "TX缓冲"]
+      },
+      "test": {
+        "provides": ["测试框架", "质量保证"],
+        "consumes": ["所有模块"]
+      }
+    }
+  },
+  "task_assignment_rules": {
+    "description": "任务分配规则",
+    "rules": [
+      "按 assigned_tasks 字段分配任务",
+      "如果任务需要特定硬件，优先分配给有硬件访问能力的 subagent",
+      "数据面任务必须分配给 forwarding subagent（noexcept 要求）",
+      "测试任务分配给 test subagent"
+    ]
+  }
+}

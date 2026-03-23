@@ -1,0 +1,470 @@
+{
+  "project": "dpdk-l2fwd-cpp-refactor",
+  "version": "1.0.0",
+  "description": "DPDK l2fwd C++ 重构项目任务列表",
+  "phases": [
+    {
+      "id": 0,
+      "name": "项目基础设施",
+      "description": "搭建项目构建系统和公共基础设施"
+    },
+    {
+      "id": 1,
+      "name": "控制面模块",
+      "description": "实现配置管理、命令行解析和信号处理"
+    },
+    {
+      "id": 2,
+      "name": "DPDK封装层",
+      "description": "封装DPDK EAL、Ethdev和Mempool API"
+    },
+    {
+      "id": 3,
+      "name": "核心业务模块",
+      "description": "实现端口管理、内存池、lcore调度和TX缓冲"
+    },
+    {
+      "id": 4,
+      "name": "数据面模块",
+      "description": "实现统计收集和数据包转发核心逻辑"
+    },
+    {
+      "id": 5,
+      "name": "集成与测试",
+      "description": "主函数集成、代码质量检查和系统测试"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T000",
+      "name": "硬件环境检查与配置",
+      "phase": 0,
+      "description": "检查和配置 DPDK 运行所需的硬件环境，包括大页内存、VFIO 模块和 hugetlbfs 挂载",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "大页内存已配置（1024 x 2MB）",
+        "hugetlbfs 已挂载到 /dev/hugepages",
+        "VFIO 内核模块已加载",
+        "硬件环境验证脚本通过"
+      ],
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "verify_hardware.sh 全部检查通过"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 1,
+      "files": []
+    },
+    {
+      "id": "T001",
+      "name": "CMake构建系统",
+      "phase": 0,
+      "description": "创建CMakeLists.txt，配置C++17标准、编译选项、GTest集成、DPDK链接",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "CMake配置成功，无错误",
+        "支持Debug和Release构建类型",
+        "正确链接DPDK库",
+        "GTest框架集成完成"
+      ],
+      "test_requirements": {
+        "unit": "无（构建系统本身）",
+        "integration": "运行cmake配置和编译成功",
+        "system": "N/A"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 3,
+      "files": ["CMakeLists.txt", "cmake/FindDPDK.cmake"]
+    },
+    {
+      "id": "T002",
+      "name": "GTest测试框架",
+      "phase": 0,
+      "description": "配置Google Test框架，创建测试目录结构，编写测试辅助工具",
+      "dependencies": ["T001"],
+      "acceptance_criteria": [
+        "GTest正确集成到CMake",
+        "测试目录结构创建完成",
+        "示例测试用例运行成功"
+      ],
+      "test_requirements": {
+        "unit": "示例测试用例运行通过",
+        "integration": "ctest命令执行成功",
+        "system": "N/A"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 2,
+      "files": ["tests/CMakeLists.txt", "tests/test_main.cpp"]
+    },
+    {
+      "id": "T003",
+      "name": "公共类型定义",
+      "phase": 0,
+      "description": "定义项目中使用的公共类型、常量和工具函数",
+      "dependencies": ["T001"],
+      "acceptance_criteria": [
+        "定义port_id、queue_id等类型别名",
+        "定义常用常量（MAX_PORTS等）",
+        "提供日志宏定义",
+        "所有定义符合编程规范"
+      ],
+      "test_requirements": {
+        "unit": "类型和常量正确性测试",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 2,
+      "files": ["src/common/types.hpp", "src/common/constants.hpp", "src/common/logger.hpp"]
+    },
+    {
+      "id": "T004",
+      "name": "命令行解析模块",
+      "phase": 1,
+      "description": "实现命令行参数解析，支持DPDK EAL参数和应用参数分离",
+      "dependencies": ["T003"],
+      "acceptance_criteria": [
+        "解析--分隔DPDK参数和应用参数",
+        "支持-p端口掩码、-q队列数等参数",
+        "参数验证和错误提示",
+        "生成帮助信息"
+      ],
+      "test_requirements": {
+        "unit": "各种参数组合的解析测试",
+        "integration": "与config模块集成测试",
+        "system": "N/A"
+      },
+      "assigned_subagent": "config",
+      "estimated_hours": 4,
+      "files": ["src/cli/arg_parser.hpp", "src/cli/arg_parser.cpp", "tests/unit/cli/test_arg_parser.cpp"]
+    },
+    {
+      "id": "T005",
+      "name": "配置管理模块",
+      "phase": 1,
+      "description": "实现运行时配置管理，存储解析后的参数并提供访问接口",
+      "dependencies": ["T004"],
+      "acceptance_criteria": [
+        "存储所有配置项",
+        "提供配置验证接口",
+        "支持默认值设置",
+        "线程安全的配置访问"
+      ],
+      "test_requirements": {
+        "unit": "配置存储和访问测试",
+        "integration": "与arg_parser集成测试",
+        "system": "N/A"
+      },
+      "assigned_subagent": "config",
+      "estimated_hours": 3,
+      "files": ["src/config/runtime_config.hpp", "src/config/runtime_config.cpp", "tests/unit/config/test_runtime_config.cpp"]
+    },
+    {
+      "id": "T006",
+      "name": "信号处理模块",
+      "phase": 1,
+      "description": "实现信号处理，支持优雅关闭（SIGINT、SIGTERM）",
+      "dependencies": ["T003"],
+      "acceptance_criteria": [
+        "捕获SIGINT和SIGTERM信号",
+        "设置全局关闭标志",
+        "支持自定义信号处理回调",
+        "线程安全的信号处理"
+      ],
+      "test_requirements": {
+        "unit": "信号处理逻辑测试（Mock）",
+        "integration": "信号触发和响应测试",
+        "system": "N/A"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 2,
+      "files": ["src/signal/signal_handler.hpp", "src/signal/signal_handler.cpp", "tests/unit/signal/test_signal_handler.cpp"]
+    },
+    {
+      "id": "T007",
+      "name": "统计打印模块",
+      "phase": 1,
+      "description": "实现周期性统计信息打印（每秒一次）",
+      "dependencies": ["T003"],
+      "acceptance_criteria": [
+        "定时触发统计打印",
+        "格式化输出端口统计",
+        "支持禁用统计打印",
+        "低开销实现"
+      ],
+      "test_requirements": {
+        "unit": "统计格式化测试",
+        "integration": "与端口统计集成",
+        "system": "N/A"
+      },
+      "assigned_subagent": "config",
+      "estimated_hours": 2,
+      "files": ["src/stats/stats_printer.hpp", "src/stats/stats_printer.cpp"]
+    },
+    {
+      "id": "T008",
+      "name": "EAL初始化封装",
+      "phase": 2,
+      "description": "封装DPDK EAL初始化流程，提供RAII风格的初始化类",
+      "dependencies": ["T003", "T005"],
+      "acceptance_criteria": [
+        "RAII风格EAL初始化",
+        "支持自定义EAL参数",
+        "异常处理和错误信息",
+        "支持多次初始化检查"
+      ],
+      "test_requirements": {
+        "unit": "初始化参数解析测试（Mock DPDK）",
+        "integration": "EAL初始化和清理测试",
+        "system": "需要DPDK环境"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 4,
+      "files": ["src/dpdk/eal_init.hpp", "src/dpdk/eal_init.cpp", "tests/unit/dpdk/test_eal_init.cpp"]
+    },
+    {
+      "id": "T009",
+      "name": "Ethdev API封装",
+      "phase": 2,
+      "description": "封装DPDK ethdev API，提供类型安全的接口",
+      "dependencies": ["T008"],
+      "acceptance_criteria": [
+        "封装端口配置API",
+        "封装队列配置API",
+        "封装RX/TX burst API",
+        "错误码到异常转换（控制面）"
+      ],
+      "test_requirements": {
+        "unit": "API封装正确性测试（Mock）",
+        "integration": "端口配置集成测试",
+        "system": "需要网卡设备"
+      },
+      "assigned_subagent": "port",
+      "estimated_hours": 6,
+      "files": ["src/dpdk/ethdev.hpp", "src/dpdk/ethdev.cpp", "tests/unit/dpdk/test_ethdev.cpp"]
+    },
+    {
+      "id": "T010",
+      "name": "Mempool封装",
+      "phase": 2,
+      "description": "封装DPDK mempool API，提供RAII风格的内存池管理",
+      "dependencies": ["T008"],
+      "acceptance_criteria": [
+        "RAII风格内存池创建",
+        "支持自定义mbuf大小和数量",
+        "支持缓存大小配置",
+        "内存池统计接口"
+      ],
+      "test_requirements": {
+        "unit": "内存池参数验证测试",
+        "integration": "内存池创建和销毁测试",
+        "system": "需要大页内存"
+      },
+      "assigned_subagent": "memory",
+      "estimated_hours": 4,
+      "files": ["src/dpdk/mempool.hpp", "src/dpdk/mempool.cpp", "tests/unit/dpdk/test_mempool.cpp"]
+    },
+    {
+      "id": "T011",
+      "name": "端口管理模块",
+      "phase": 3,
+      "description": "实现端口初始化、配置和状态管理",
+      "dependencies": ["T009", "T010"],
+      "acceptance_criteria": [
+        "端口初始化流程",
+        "MAC地址获取",
+        "Promiscuous模式配置",
+        "端口启停控制"
+      ],
+      "test_requirements": {
+        "unit": "端口状态管理测试（Mock）",
+        "integration": "端口配置集成测试",
+        "system": "需要网卡设备"
+      },
+      "assigned_subagent": "port",
+      "estimated_hours": 4,
+      "files": ["src/core/port_manager.hpp", "src/core/port_manager.cpp", "tests/unit/core/test_port_manager.cpp"]
+    },
+    {
+      "id": "T012",
+      "name": "内存池管理模块",
+      "phase": 3,
+      "description": "实现应用层内存池管理，支持多端口共享内存池",
+      "dependencies": ["T010"],
+      "acceptance_criteria": [
+        "创建共享内存池",
+        "内存池生命周期管理",
+        "内存池配置验证",
+        "内存使用统计"
+      ],
+      "test_requirements": {
+        "unit": "内存池管理逻辑测试",
+        "integration": "多端口共享内存池测试",
+        "system": "需要大页内存"
+      },
+      "assigned_subagent": "memory",
+      "estimated_hours": 3,
+      "files": ["src/core/mempool_manager.hpp", "src/core/mempool_manager.cpp", "tests/unit/core/test_mempool_manager.cpp"]
+    },
+    {
+      "id": "T013",
+      "name": "Lcore调度模块",
+      "phase": 3,
+      "description": "实现lcore分配和调度，支持主从lcore模式",
+      "dependencies": ["T008"],
+      "acceptance_criteria": [
+        "lcore ID获取和分配",
+        "主lcore检测",
+        "lcore启动和等待",
+        "lcore亲和性配置"
+      ],
+      "test_requirements": {
+        "unit": "lcore分配逻辑测试",
+        "integration": "多lcore启动测试",
+        "system": "需要多核CPU"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 4,
+      "files": ["src/core/lcore_scheduler.hpp", "src/core/lcore_scheduler.cpp", "tests/unit/core/test_lcore_scheduler.cpp"]
+    },
+    {
+      "id": "T014",
+      "name": "TX缓冲模块",
+      "phase": 3,
+      "description": "实现TX缓冲区管理，支持批量发送和定时刷新",
+      "dependencies": ["T009"],
+      "acceptance_criteria": [
+        "缓冲区数据包累积",
+        "缓冲区满时自动刷新",
+        "定时刷新机制",
+        "noexcept保证（数据面）"
+      ],
+      "test_requirements": {
+        "unit": "缓冲区操作测试",
+        "integration": "TX发送集成测试",
+        "system": "需要网卡设备"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 3,
+      "files": ["src/core/tx_buffer.hpp", "src/core/tx_buffer.cpp", "tests/unit/core/test_tx_buffer.cpp"]
+    },
+    {
+      "id": "T015",
+      "name": "统计收集模块",
+      "phase": 4,
+      "description": "实现端口统计收集，包括收发包计数和丢弃计数",
+      "dependencies": ["T009", "T011"],
+      "acceptance_criteria": [
+        "收集RX/TX包数和字节数",
+        "收集丢弃和错误计数",
+        "支持统计重置",
+        "低开销实现（noexcept）"
+      ],
+      "test_requirements": {
+        "unit": "统计收集逻辑测试",
+        "integration": "统计与端口管理集成",
+        "system": "需要网卡设备"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 3,
+      "files": ["src/forwarding/port_stats.hpp", "src/forwarding/port_stats.cpp", "tests/unit/forwarding/test_port_stats.cpp"]
+    },
+    {
+      "id": "T016",
+      "name": "数据包转发模块",
+      "phase": 4,
+      "description": "实现L2转发核心逻辑，包括包接收、MAC学习和转发",
+      "dependencies": ["T011", "T012", "T014", "T015"],
+      "acceptance_criteria": [
+        "RX burst接收数据包",
+        "MAC地址学习和查找",
+        "TX burst发送数据包",
+        "所有数据面函数noexcept"
+      ],
+      "test_requirements": {
+        "unit": "转发逻辑测试（Mock mbuf）",
+        "integration": "端到端转发测试",
+        "system": "需要双端口配置"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 6,
+      "files": ["src/forwarding/l2_forwarder.hpp", "src/forwarding/l2_forwarder.cpp", "tests/unit/forwarding/test_l2_forwarder.cpp"]
+    },
+    {
+      "id": "T017",
+      "name": "主函数集成",
+      "phase": 5,
+      "description": "整合所有模块，实现main函数入口",
+      "dependencies": ["T005", "T006", "T008", "T011", "T013", "T016"],
+      "acceptance_criteria": [
+        "完整的初始化流程",
+        "优雅关闭处理",
+        "错误处理和日志",
+        "返回码正确"
+      ],
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "完整初始化流程测试",
+        "system": "完整应用运行测试"
+      },
+      "assigned_subagent": "initializer",
+      "estimated_hours": 4,
+      "files": ["src/main.cpp"]
+    },
+    {
+      "id": "T018",
+      "name": "代码质量检查",
+      "phase": 5,
+      "description": "运行静态分析工具，确保代码符合规范",
+      "dependencies": ["T017"],
+      "acceptance_criteria": [
+        "cppcheck零高危告警",
+        "clang-tidy检查通过",
+        "代码覆盖率≥70%",
+        "符合编程规范"
+      ],
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 4,
+      "files": []
+    },
+    {
+      "id": "T019",
+      "name": "系统测试",
+      "phase": 5,
+      "description": "在真实硬件环境运行完整的L2转发测试",
+      "dependencies": ["T017", "T018"],
+      "acceptance_criteria": [
+        "双端口转发正常",
+        "MAC学习功能正常",
+        "性能满足预期（线速）",
+        "长时间运行稳定"
+      ],
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "需要真实硬件环境：双端口、流量生成器"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 6,
+      "files": ["tests/system/test_l2fwd_system.cpp"]
+    }
+  ],
+  "task_summary": {
+    "total_tasks": 20,
+    "phase_distribution": {
+      "0": 4,
+      "1": 4,
+      "2": 3,
+      "3": 4,
+      "4": 2,
+      "5": 3
+    },
+    "estimated_total_hours": 66
+  }
+}

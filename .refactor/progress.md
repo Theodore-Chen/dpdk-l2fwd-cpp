@@ -1,0 +1,217 @@
+# DPDK l2fwd C++ 重构 - 进度记录
+
+> 本文件追踪项目进度，记录关键决策和会话摘要。
+
+---
+
+## 当前状态
+
+| 项目 | 状态 |
+|------|------|
+| **编译状态** | ⬜ 未开始 |
+| **单元测试** | ⬜ 未开始 |
+| **集成测试** | ⬜ 未开始 |
+| **系统测试** | ⬜ 未开始 |
+
+---
+
+## 任务完成统计
+
+| 阶段 | 名称 | 完成/总数 | 状态 |
+|------|------|-----------|------|
+| Phase 0 | 项目基础设施（含硬件检查） | 0/4 | ⬜ 未开始 |
+| Phase 1 | 控制面模块 | 0/4 | ⬜ 未开始 |
+| Phase 2 | DPDK封装层 | 0/3 | ⬜ 未开始 |
+| Phase 3 | 核心业务模块 | 0/4 | ⬜ 未开始 |
+| Phase 4 | 数据面模块 | 0/2 | ⬜ 未开始 |
+| Phase 5 | 集成与测试 | 0/3 | ⬜ 未开始 |
+| **总计** | - | **0/20** | **0%** |
+
+---
+
+## Session 记录
+
+### Session 模板
+
+```markdown
+### Session #N - YYYY-MM-DD
+
+**目标**: [本次会话的目标]
+
+**完成任务**:
+- [ ] TXXX: 任务名称
+
+**关键决策**:
+- 决策1
+- 决策2
+
+**遇到问题**:
+- 问题描述 -> 解决方案
+
+**下一步**:
+- 下次会话计划
+```
+
+---
+
+### Session #1 - 2026-03-23
+
+**目标**: 创建 Harness 架构，包括任务列表、进度追踪、Agent 指南等
+
+**完成任务**:
+- [x] 创建 .refactor/tasks.json - 19个任务定义
+- [x] 创建 .refactor/progress.md - 进度记录（本文件）
+- [x] 创建 .refactor/agent_guide.md - Agent 行为指南
+- [x] 创建 .refactor/subagent_roles.json - Subagent 角色定义
+- [x] 创建 scripts/init.sh - 项目初始化脚本
+- [x] 创建 scripts/setup_env.sh - 环境配置脚本
+- [x] 创建 scripts/cleanup_env.sh - 环境清理脚本
+- [x] 创建 scripts/run_tests.sh - 测试运行脚本
+- [x] 创建 scripts/verify_hardware.sh - 硬件验证脚本
+- [x] 创建 cmake/FindDPDK.cmake - CMake DPDK 查找模块
+- [x] 创建 README.md - 项目说明
+
+**关键决策**:
+- 采用 6 阶段任务划分（Phase 0-5）
+- 定义 6 个专门的 Subagent 角色
+- 测试分层：单元测试（无硬件依赖）→ 集成测试 → 系统测试（需硬件）
+- CPU 隔离配置：核心 2-5
+- 大页内存配置：1024 x 2MB = 2GB
+
+**下一步**:
+- 开始 Phase 0 任务（T001: CMake构建系统）
+
+---
+
+### Session #2 - 2026-03-23
+
+**目标**: 修复 code-reviewer 发现的 Harness 架构问题
+
+**完成任务**:
+- [x] 修复 cmake/FindDPDK.cmake - 删除重复 rte_mbuf、添加 pthread 依赖、支持 DPDK 25.11 自定义路径
+- [x] 修复 scripts/init.sh - 使用 SKIP_TESTS 变量、添加 DPDK 25.11 PKG_CONFIG_PATH 设置
+- [x] 更新 .refactor/tasks.json - 添加 T000 硬件环境检查任务
+- [x] 更新 scripts/run_tests.sh - 添加 ASAN/TSAN sanitizer 支持
+- [x] 修复 scripts/cleanup_env.sh - 添加系统文件备份逻辑
+- [x] 更新 .refactor/subagent_roles.json - 区分单元测试和集成/系统测试的硬件约束
+- [x] 更新 .refactor/agent_guide.md - 添加 T000、ASAN/TSAN、DPDK 25.11 环境变量说明
+- [x] 更新 .refactor/progress.md - 更新任务统计表
+
+**关键决策**:
+- 添加 T000 作为硬件环境检查前置任务
+- ASAN 和 TSAN 不能同时使用，需互斥
+- subagent 硬件约束改为 require_hardware_for_integration/system，允许无硬件运行单元测试
+- 修改系统文件前创建备份（时间戳后缀）
+
+**下一步**:
+- 开始 Phase 0 任务（T000: 硬件环境检查或 T001: CMake构建系统）
+
+---
+
+### Session #3 - 2026-03-23
+
+**目标**: 使用 CMakePresets.json 简化构建配置
+
+**完成任务**:
+- [x] 创建 CMakePresets.json - 定义 5 个配置预设 (default/debug/asan/tsan/coverage)
+- [x] 简化 scripts/init.sh - 使用 cmake --preset 替代手动配置
+- [x] 简化 scripts/run_tests.sh - 删除复杂的 sanitizer 编译逻辑
+
+**关键决策**:
+- 使用 CMakePresets.json 集中管理构建配置
+- 预设包含 configurePresets、buildPresets、testPresets
+- 脚本只负责环境检查和调用 cmake/ctest
+- ASAN/TSAN 环境变量配置移至 testPresets
+
+**使用方式**:
+```bash
+# 脚本方式
+./scripts/init.sh --asan
+./scripts/run_tests.sh unit --asan
+
+# 直接使用 CMake (推荐)
+cmake --preset=asan
+cmake --build --preset=asan
+ctest --preset=asan -L unit
+```
+
+**下一步**:
+- 开始 Phase 0 任务
+
+---
+
+## 关键决策记录
+
+| 日期 | 决策 | 原因 |
+|------|------|------|
+| 2026-03-23 | 使用 snake_case 命名风格 | 遵循 STL 和 Linux 内核风格 |
+| 2026-03-23 | 数据面禁止异常 | 避免异常处理开销，保证转发性能 |
+| 2026-03-23 | 控制面允许异常 | 简化错误处理，提高代码可读性 |
+| 2026-03-23 | 测试分层设计 | 分离硬件依赖，提高开发效率 |
+
+---
+
+## 待解决问题
+
+| 问题 | 状态 | 备注 |
+|------|------|------|
+| - | - | - |
+
+---
+
+## 环境配置记录
+
+### 硬件环境
+
+| 项目 | 配置 | 状态 |
+|------|------|------|
+| CPU 隔离 | 核心 2-5 | ⬜ 未配置 |
+| 大页内存 | 1024 x 2MB = 2GB | ⬜ 未配置 |
+| Mellanox 网卡 | 双端口 25G | ⬜ 未验证 |
+| VFIO 支持 | vfio-pci | ⬜ 未加载 |
+
+### 软件环境
+
+| 项目 | 版本要求 | 实际版本 | 状态 |
+|------|----------|----------|------|
+| DPDK | ≥ 20.11 | v25.11 | ⬜ 未验证 |
+| DPDK 安装路径 | - | /home/zqc/.local/dpdk-25.11 | ✅ 已确认 |
+| GCC | ≥ 9.0 | - | ⬜ 未验证 |
+| CMake | ≥ 3.16 | - | ⬜ 未验证 |
+| GTest | ≥ 1.10 | - | ⬜ 未安装 |
+
+**DPDK 25.11 环境变量**：
+```bash
+export PKG_CONFIG_PATH=$HOME/.local/dpdk-25.11/lib/x86_64-linux-gnu/pkgconfig:$PKG_CONFIG_PATH
+```
+
+---
+
+## 文件创建清单
+
+### 已创建文件
+
+- [x] `.refactor/prog_standards.md` - 编程规范（预先存在）
+- [x] `.refactor/tasks.json` - 任务列表
+- [x] `.refactor/progress.md` - 进度记录
+- [x] `.refactor/agent_guide.md` - Agent 指南
+- [x] `.refactor/subagent_roles.json` - Subagent 角色
+- [x] `scripts/init.sh` - 初始化脚本
+- [x] `scripts/setup_env.sh` - 环境配置脚本
+- [x] `scripts/cleanup_env.sh` - 环境清理脚本
+- [x] `scripts/run_tests.sh` - 测试脚本
+- [x] `scripts/verify_hardware.sh` - 硬件验证脚本
+- [x] `cmake/FindDPDK.cmake` - CMake 模块
+- [x] `README.md` - 项目说明
+
+### 待创建源代码文件
+
+参见 `tasks.json` 中每个任务的 `files` 字段。
+
+---
+
+## 备注
+
+- 本文件在每个 session 结束时更新
+- 任务状态变更需要同时更新本文件和 `tasks.json`
+- 遇到阻塞问题时记录在"待解决问题"部分
