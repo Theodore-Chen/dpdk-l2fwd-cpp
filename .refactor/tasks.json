@@ -586,7 +586,7 @@
       "files": [
         "tests/system/test_l2fwd_system.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     }
   ],
   "task_summary": {

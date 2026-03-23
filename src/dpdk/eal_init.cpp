@@ -3,6 +3,11 @@
 #include <cstring>
 #include <iostream>
 
+// DPDK 头文件
+extern "C" {
+#include <rte_lcore.h>
+}
+
 
 namespace l2fwd {
 namespace dpdk {
@@ -95,15 +100,15 @@ std::vector<std::string> EalInitializer::get_args() const {
 // ============================================================================
 
 bool EalInitializer::is_eal_global_initialized() {
-    // rte_eal_init 只能被调用一次
-    // 我们可以通过尝试获取一些 EAL 的状态来判断是否已初始化
-    // 这里使用一个简单的方法：检查 lcore 配置
-    // 注意：这不是官方方法，但在实际中是有效的
+    // 检查 EAL 是否已初始化
+    // rte_eal_process_type() 在库加载后可能返回默认值，不可靠
+    // 更可靠的方法是检查 lcore_count 是否大于 0
+    // 注意：必须在首次初始化后才能正确检测
 
-    // 更可靠的方法是使用 rte_eal_process_type()
-    // 如果返回 RTE_PROC_INVALID 则表示未初始化
-    rte_proc_type_t proc_type = rte_eal_process_type();
-    return (proc_type != RTE_PROC_INVALID);
+    // 检查 lcore 配置
+    // 如果 EAL 已初始化，rte_lcore_count() 应该返回可用的 lcore 数量
+    unsigned int lcore_count = rte_lcore_count();
+    return (lcore_count > 0);
 }
 
 
@@ -121,8 +126,12 @@ void EalInitializer::initialize(const std::vector<std::string>& args) {
     args_ = args;
 
     // 转换为 C 风格参数数组
-    argv_ = convert_args(args);
-    argc_ = static_cast<int>(argv_.size());
+    // 注意：必须使用 args_ 而不是 args，因为 c_str() 返回的指针需要指向
+    // 生命周期足够长的字符串（args_ 是成员变量，会一直存在）
+    argv_ = convert_args(args_);
+
+    // argc 应该是不包括 nullptr 的参数数量
+    argc_ = static_cast<int>(args_.size());
 
     // 调用 DPDK EAL 初始化
     // rte_eal_init 返回处理后的参数数量，-1 表示失败
