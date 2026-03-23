@@ -303,7 +303,7 @@
         "src/dpdk/ethdev.cpp",
         "tests/unit/dpdk/test_ethdev.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T010",
