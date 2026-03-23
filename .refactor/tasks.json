@@ -80,7 +80,7 @@
         "CMakeLists.txt",
         "cmake/FindDPDK.cmake"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T002",
