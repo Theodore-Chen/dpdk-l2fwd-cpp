@@ -140,6 +140,44 @@ ctest --preset=asan -L unit
 
 ---
 
+### Session #4 - 2026-03-23
+
+**目标**: T000 硬件环境检查与配置
+
+**完成任务**:
+- [ ] T000: 硬件环境检查与配置（检查完成，环境未配置）
+
+**检查结果**:
+
+| 检查项 | 状态 | 详情 |
+|--------|------|------|
+| 大页内存 | ❌ 未配置 | 当前 0 页，需要 1024 页 (2GB) |
+| hugetlbfs 挂载 | ✅ 已挂载 | /dev/hugepages |
+| VFIO 模块 | ❌ 未加载 | vfio, vfio_pci, vfio_iommu_type1 均未加载 |
+| IOMMU | ✅ 已启用 | 24 个 IOMMU 组 |
+| CPU 隔离 | ❌ 未配置 | 建议 isolcpus=2-5 |
+| DPDK 环境 | ✅ 已安装 | v25.11.0 |
+
+**配置建议**:
+```bash
+# 1. 配置大页内存 (需要 root)
+sudo ./scripts/setup_env.sh
+
+# 2. 加载 VFIO 模块 (需要 root)
+sudo modprobe vfio
+sudo modprobe vfio_pci
+sudo modprobe vfio_iommu_type1
+
+# 3. 配置 CPU 隔离 (需要修改 GRUB 配置并重启)
+# 编辑 /etc/default/grub，添加 isolcpus=2-5 到 GRUB_CMDLINE_LINUX
+```
+
+**下一步**:
+- 运行 `sudo ./scripts/setup_env.sh` 配置环境
+- 或继续开发任务（单元测试可在无硬件环境下运行）
+
+---
+
 ## 关键决策记录
 
 | 日期 | 决策 | 原因 |
@@ -165,16 +203,18 @@ ctest --preset=asan -L unit
 
 | 项目 | 配置 | 状态 |
 |------|------|------|
-| CPU 隔离 | 核心 2-5 | ⬜ 未配置 |
-| 大页内存 | 1024 x 2MB = 2GB | ⬜ 未配置 |
+| CPU 隔离 | 核心 2-5 | ❌ 未配置 (需修改 GRUB) |
+| 大页内存 | 1024 x 2MB = 2GB | ❌ 未配置 (当前 0 页) |
+| hugetlbfs | /dev/hugepages | ✅ 已挂载 |
+| IOMMU | VT-d | ✅ 已启用 (24 组) |
+| VFIO 模块 | vfio-pci | ❌ 未加载 |
 | Mellanox 网卡 | 双端口 25G | ⬜ 未验证 |
-| VFIO 支持 | vfio-pci | ⬜ 未加载 |
 
 ### 软件环境
 
 | 项目 | 版本要求 | 实际版本 | 状态 |
 |------|----------|----------|------|
-| DPDK | ≥ 20.11 | v25.11 | ⬜ 未验证 |
+| DPDK | ≥ 20.11 | v25.11.0 | ✅ 已验证 |
 | DPDK 安装路径 | - | /home/zqc/.local/dpdk-25.11 | ✅ 已确认 |
 | GCC | ≥ 9.0 | - | ⬜ 未验证 |
 | CMake | ≥ 3.16 | - | ⬜ 未验证 |

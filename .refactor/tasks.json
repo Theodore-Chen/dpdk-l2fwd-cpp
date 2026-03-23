@@ -54,7 +54,8 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 1,
-      "files": []
+      "files": [],
+      "status": "pending"
     },
     {
       "id": "T001",
@@ -75,14 +76,20 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 3,
-      "files": ["CMakeLists.txt", "cmake/FindDPDK.cmake"]
+      "files": [
+        "CMakeLists.txt",
+        "cmake/FindDPDK.cmake"
+      ],
+      "status": "pending"
     },
     {
       "id": "T002",
       "name": "GTest测试框架",
       "phase": 0,
       "description": "配置Google Test框架，创建测试目录结构，编写测试辅助工具",
-      "dependencies": ["T001"],
+      "dependencies": [
+        "T001"
+      ],
       "acceptance_criteria": [
         "GTest正确集成到CMake",
         "测试目录结构创建完成",
@@ -95,14 +102,20 @@
       },
       "assigned_subagent": "test",
       "estimated_hours": 2,
-      "files": ["tests/CMakeLists.txt", "tests/test_main.cpp"]
+      "files": [
+        "tests/CMakeLists.txt",
+        "tests/test_main.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T003",
       "name": "公共类型定义",
       "phase": 0,
       "description": "定义项目中使用的公共类型、常量和工具函数",
-      "dependencies": ["T001"],
+      "dependencies": [
+        "T001"
+      ],
       "acceptance_criteria": [
         "定义port_id、queue_id等类型别名",
         "定义常用常量（MAX_PORTS等）",
@@ -116,14 +129,21 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 2,
-      "files": ["src/common/types.hpp", "src/common/constants.hpp", "src/common/logger.hpp"]
+      "files": [
+        "src/common/types.hpp",
+        "src/common/constants.hpp",
+        "src/common/logger.hpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T004",
       "name": "命令行解析模块",
       "phase": 1,
       "description": "实现命令行参数解析，支持DPDK EAL参数和应用参数分离",
-      "dependencies": ["T003"],
+      "dependencies": [
+        "T003"
+      ],
       "acceptance_criteria": [
         "解析--分隔DPDK参数和应用参数",
         "支持-p端口掩码、-q队列数等参数",
@@ -137,14 +157,21 @@
       },
       "assigned_subagent": "config",
       "estimated_hours": 4,
-      "files": ["src/cli/arg_parser.hpp", "src/cli/arg_parser.cpp", "tests/unit/cli/test_arg_parser.cpp"]
+      "files": [
+        "src/cli/arg_parser.hpp",
+        "src/cli/arg_parser.cpp",
+        "tests/unit/cli/test_arg_parser.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T005",
       "name": "配置管理模块",
       "phase": 1,
       "description": "实现运行时配置管理，存储解析后的参数并提供访问接口",
-      "dependencies": ["T004"],
+      "dependencies": [
+        "T004"
+      ],
       "acceptance_criteria": [
         "存储所有配置项",
         "提供配置验证接口",
@@ -158,14 +185,21 @@
       },
       "assigned_subagent": "config",
       "estimated_hours": 3,
-      "files": ["src/config/runtime_config.hpp", "src/config/runtime_config.cpp", "tests/unit/config/test_runtime_config.cpp"]
+      "files": [
+        "src/config/runtime_config.hpp",
+        "src/config/runtime_config.cpp",
+        "tests/unit/config/test_runtime_config.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T006",
       "name": "信号处理模块",
       "phase": 1,
       "description": "实现信号处理，支持优雅关闭（SIGINT、SIGTERM）",
-      "dependencies": ["T003"],
+      "dependencies": [
+        "T003"
+      ],
       "acceptance_criteria": [
         "捕获SIGINT和SIGTERM信号",
         "设置全局关闭标志",
@@ -179,14 +213,21 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 2,
-      "files": ["src/signal/signal_handler.hpp", "src/signal/signal_handler.cpp", "tests/unit/signal/test_signal_handler.cpp"]
+      "files": [
+        "src/signal/signal_handler.hpp",
+        "src/signal/signal_handler.cpp",
+        "tests/unit/signal/test_signal_handler.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T007",
       "name": "统计打印模块",
       "phase": 1,
       "description": "实现周期性统计信息打印（每秒一次）",
-      "dependencies": ["T003"],
+      "dependencies": [
+        "T003"
+      ],
       "acceptance_criteria": [
         "定时触发统计打印",
         "格式化输出端口统计",
@@ -200,14 +241,21 @@
       },
       "assigned_subagent": "config",
       "estimated_hours": 2,
-      "files": ["src/stats/stats_printer.hpp", "src/stats/stats_printer.cpp"]
+      "files": [
+        "src/stats/stats_printer.hpp",
+        "src/stats/stats_printer.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T008",
       "name": "EAL初始化封装",
       "phase": 2,
       "description": "封装DPDK EAL初始化流程，提供RAII风格的初始化类",
-      "dependencies": ["T003", "T005"],
+      "dependencies": [
+        "T003",
+        "T005"
+      ],
       "acceptance_criteria": [
         "RAII风格EAL初始化",
         "支持自定义EAL参数",
@@ -221,14 +269,21 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 4,
-      "files": ["src/dpdk/eal_init.hpp", "src/dpdk/eal_init.cpp", "tests/unit/dpdk/test_eal_init.cpp"]
+      "files": [
+        "src/dpdk/eal_init.hpp",
+        "src/dpdk/eal_init.cpp",
+        "tests/unit/dpdk/test_eal_init.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T009",
       "name": "Ethdev API封装",
       "phase": 2,
       "description": "封装DPDK ethdev API，提供类型安全的接口",
-      "dependencies": ["T008"],
+      "dependencies": [
+        "T008"
+      ],
       "acceptance_criteria": [
         "封装端口配置API",
         "封装队列配置API",
@@ -242,14 +297,21 @@
       },
       "assigned_subagent": "port",
       "estimated_hours": 6,
-      "files": ["src/dpdk/ethdev.hpp", "src/dpdk/ethdev.cpp", "tests/unit/dpdk/test_ethdev.cpp"]
+      "files": [
+        "src/dpdk/ethdev.hpp",
+        "src/dpdk/ethdev.cpp",
+        "tests/unit/dpdk/test_ethdev.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T010",
       "name": "Mempool封装",
       "phase": 2,
       "description": "封装DPDK mempool API，提供RAII风格的内存池管理",
-      "dependencies": ["T008"],
+      "dependencies": [
+        "T008"
+      ],
       "acceptance_criteria": [
         "RAII风格内存池创建",
         "支持自定义mbuf大小和数量",
@@ -263,14 +325,22 @@
       },
       "assigned_subagent": "memory",
       "estimated_hours": 4,
-      "files": ["src/dpdk/mempool.hpp", "src/dpdk/mempool.cpp", "tests/unit/dpdk/test_mempool.cpp"]
+      "files": [
+        "src/dpdk/mempool.hpp",
+        "src/dpdk/mempool.cpp",
+        "tests/unit/dpdk/test_mempool.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T011",
       "name": "端口管理模块",
       "phase": 3,
       "description": "实现端口初始化、配置和状态管理",
-      "dependencies": ["T009", "T010"],
+      "dependencies": [
+        "T009",
+        "T010"
+      ],
       "acceptance_criteria": [
         "端口初始化流程",
         "MAC地址获取",
@@ -284,14 +354,21 @@
       },
       "assigned_subagent": "port",
       "estimated_hours": 4,
-      "files": ["src/core/port_manager.hpp", "src/core/port_manager.cpp", "tests/unit/core/test_port_manager.cpp"]
+      "files": [
+        "src/core/port_manager.hpp",
+        "src/core/port_manager.cpp",
+        "tests/unit/core/test_port_manager.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T012",
       "name": "内存池管理模块",
       "phase": 3,
       "description": "实现应用层内存池管理，支持多端口共享内存池",
-      "dependencies": ["T010"],
+      "dependencies": [
+        "T010"
+      ],
       "acceptance_criteria": [
         "创建共享内存池",
         "内存池生命周期管理",
@@ -305,14 +382,21 @@
       },
       "assigned_subagent": "memory",
       "estimated_hours": 3,
-      "files": ["src/core/mempool_manager.hpp", "src/core/mempool_manager.cpp", "tests/unit/core/test_mempool_manager.cpp"]
+      "files": [
+        "src/core/mempool_manager.hpp",
+        "src/core/mempool_manager.cpp",
+        "tests/unit/core/test_mempool_manager.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T013",
       "name": "Lcore调度模块",
       "phase": 3,
       "description": "实现lcore分配和调度，支持主从lcore模式",
-      "dependencies": ["T008"],
+      "dependencies": [
+        "T008"
+      ],
       "acceptance_criteria": [
         "lcore ID获取和分配",
         "主lcore检测",
@@ -326,14 +410,21 @@
       },
       "assigned_subagent": "forwarding",
       "estimated_hours": 4,
-      "files": ["src/core/lcore_scheduler.hpp", "src/core/lcore_scheduler.cpp", "tests/unit/core/test_lcore_scheduler.cpp"]
+      "files": [
+        "src/core/lcore_scheduler.hpp",
+        "src/core/lcore_scheduler.cpp",
+        "tests/unit/core/test_lcore_scheduler.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T014",
       "name": "TX缓冲模块",
       "phase": 3,
       "description": "实现TX缓冲区管理，支持批量发送和定时刷新",
-      "dependencies": ["T009"],
+      "dependencies": [
+        "T009"
+      ],
       "acceptance_criteria": [
         "缓冲区数据包累积",
         "缓冲区满时自动刷新",
@@ -347,14 +438,22 @@
       },
       "assigned_subagent": "forwarding",
       "estimated_hours": 3,
-      "files": ["src/core/tx_buffer.hpp", "src/core/tx_buffer.cpp", "tests/unit/core/test_tx_buffer.cpp"]
+      "files": [
+        "src/core/tx_buffer.hpp",
+        "src/core/tx_buffer.cpp",
+        "tests/unit/core/test_tx_buffer.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T015",
       "name": "统计收集模块",
       "phase": 4,
       "description": "实现端口统计收集，包括收发包计数和丢弃计数",
-      "dependencies": ["T009", "T011"],
+      "dependencies": [
+        "T009",
+        "T011"
+      ],
       "acceptance_criteria": [
         "收集RX/TX包数和字节数",
         "收集丢弃和错误计数",
@@ -368,14 +467,24 @@
       },
       "assigned_subagent": "forwarding",
       "estimated_hours": 3,
-      "files": ["src/forwarding/port_stats.hpp", "src/forwarding/port_stats.cpp", "tests/unit/forwarding/test_port_stats.cpp"]
+      "files": [
+        "src/forwarding/port_stats.hpp",
+        "src/forwarding/port_stats.cpp",
+        "tests/unit/forwarding/test_port_stats.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T016",
       "name": "数据包转发模块",
       "phase": 4,
       "description": "实现L2转发核心逻辑，包括包接收、MAC学习和转发",
-      "dependencies": ["T011", "T012", "T014", "T015"],
+      "dependencies": [
+        "T011",
+        "T012",
+        "T014",
+        "T015"
+      ],
       "acceptance_criteria": [
         "RX burst接收数据包",
         "MAC地址学习和查找",
@@ -389,14 +498,26 @@
       },
       "assigned_subagent": "forwarding",
       "estimated_hours": 6,
-      "files": ["src/forwarding/l2_forwarder.hpp", "src/forwarding/l2_forwarder.cpp", "tests/unit/forwarding/test_l2_forwarder.cpp"]
+      "files": [
+        "src/forwarding/l2_forwarder.hpp",
+        "src/forwarding/l2_forwarder.cpp",
+        "tests/unit/forwarding/test_l2_forwarder.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T017",
       "name": "主函数集成",
       "phase": 5,
       "description": "整合所有模块，实现main函数入口",
-      "dependencies": ["T005", "T006", "T008", "T011", "T013", "T016"],
+      "dependencies": [
+        "T005",
+        "T006",
+        "T008",
+        "T011",
+        "T013",
+        "T016"
+      ],
       "acceptance_criteria": [
         "完整的初始化流程",
         "优雅关闭处理",
@@ -410,14 +531,19 @@
       },
       "assigned_subagent": "initializer",
       "estimated_hours": 4,
-      "files": ["src/main.cpp"]
+      "files": [
+        "src/main.cpp"
+      ],
+      "status": "pending"
     },
     {
       "id": "T018",
       "name": "代码质量检查",
       "phase": 5,
       "description": "运行静态分析工具，确保代码符合规范",
-      "dependencies": ["T017"],
+      "dependencies": [
+        "T017"
+      ],
       "acceptance_criteria": [
         "cppcheck零高危告警",
         "clang-tidy检查通过",
@@ -431,14 +557,18 @@
       },
       "assigned_subagent": "test",
       "estimated_hours": 4,
-      "files": []
+      "files": [],
+      "status": "pending"
     },
     {
       "id": "T019",
       "name": "系统测试",
       "phase": 5,
       "description": "在真实硬件环境运行完整的L2转发测试",
-      "dependencies": ["T017", "T018"],
+      "dependencies": [
+        "T017",
+        "T018"
+      ],
       "acceptance_criteria": [
         "双端口转发正常",
         "MAC学习功能正常",
@@ -452,7 +582,10 @@
       },
       "assigned_subagent": "test",
       "estimated_hours": 6,
-      "files": ["tests/system/test_l2fwd_system.cpp"]
+      "files": [
+        "tests/system/test_l2fwd_system.cpp"
+      ],
+      "status": "pending"
     }
   ],
   "task_summary": {
