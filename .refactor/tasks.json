@@ -275,7 +275,7 @@
         "src/dpdk/eal_init.cpp",
         "tests/unit/dpdk/test_eal_init.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T009",
