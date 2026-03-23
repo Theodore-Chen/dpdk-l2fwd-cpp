@@ -318,7 +318,6 @@ int run_all_tests() {
         TEST_PROGRAM_NAME,
         "-l", "2-3",
         "-n", "4",
-        "--no-huge",
         "--no-pci"
     };
 
