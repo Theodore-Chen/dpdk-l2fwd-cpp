@@ -246,12 +246,27 @@ sudo modprobe vfio_iommu_type1
 
 | 项目 | 配置 | 状态 |
 |------|------|------|
-| CPU 隔离 | 核心 2-5 | ❌ 未配置 (需修改 GRUB) |
-| 大页内存 | 1024 x 2MB = 2GB | ❌ 未配置 (当前 0 页) |
+| CPU 隔离 | 核心 2-5 | ⚠️ 未配置 (需修改 GRUB 并重启) |
+| 大页内存 | 1024 x 2MB = 2GB | ✅ 已配置 |
 | hugetlbfs | /dev/hugepages | ✅ 已挂载 |
 | IOMMU | VT-d | ✅ 已启用 (24 组) |
-| VFIO 模块 | vfio-pci | ❌ 未加载 |
-| Mellanox 网卡 | 双端口 25G | ⬜ 未验证 |
+| VFIO 模块 | vfio-pci | ✅ 已加载 |
+| Mellanox 网卡 | 双端口 25G | ✅ 已绑定到 vfio-pci |
+
+### 网络接口
+
+| 接口 | PCI 地址 | 驱动 | 用途 | DPDK 可用 |
+|------|----------|------|------|-----------|
+| wlp6s0 | 0000:06:00.0 | iwlwifi | **AX210 WiFi (管理接口)** | ❌ 不适用 |
+| enp7s0 | 0000:07:00.0 | r8169 | RTL8125 2.5GbE | ⚠️ 不推荐 |
+| enp8s0f0np0 | 0000:08:00.0 | vfio-pci | **Mellanox CX4 Lx Port 0** | ✅ **推荐** |
+| enp8s0f1np1 | 0000:08:00.1 | vfio-pci | **Mellanox CX4 Lx Port 1** | ✅ **推荐** |
+
+**Mellanox ConnectX-4 Lx 网卡**:
+- 型号: MT27710 Family [ConnectX-4 Lx]
+- 速率: 25 Gbps
+- MAC: e8:eb:d3:90:3c:0f, e8:eb:d3:90:3c:10
+- 物理连接: 光纤直连 (Port 0 ↔ Port 1)，适合 L2 转发回环测试
 
 ### 软件环境
 
@@ -259,13 +274,26 @@ sudo modprobe vfio_iommu_type1
 |------|----------|----------|------|
 | DPDK | ≥ 20.11 | v25.11.0 | ✅ 已验证 |
 | DPDK 安装路径 | - | /home/zqc/.local/dpdk-25.11 | ✅ 已确认 |
-| GCC | ≥ 9.0 | - | ⬜ 未验证 |
-| CMake | ≥ 3.16 | - | ⬜ 未验证 |
-| GTest | ≥ 1.10 | - | ⬜ 未安装 |
+| GCC | ≥ 9.0 | 13.3.0 | ✅ 已验证 |
+| CMake | ≥ 3.16 | - | ✅ 已验证 |
+| GTest | ≥ 1.10 | 系统安装 | ✅ 已安装 |
 
 **DPDK 25.11 环境变量**：
 ```bash
 export PKG_CONFIG_PATH=$HOME/.local/dpdk-25.11/lib/x86_64-linux-gnu/pkgconfig:$PKG_CONFIG_PATH
+```
+
+### 网卡绑定操作
+
+```bash
+# 查看状态
+./scripts/bind_nic.sh status
+
+# 绑定到 DPDK (需要 sudo)
+sudo ./scripts/bind_nic.sh bind
+
+# 解绑到内核 (需要 sudo)
+sudo ./scripts/bind_nic.sh unbind
 ```
 
 ---
@@ -286,6 +314,8 @@ export PKG_CONFIG_PATH=$HOME/.local/dpdk-25.11/lib/x86_64-linux-gnu/pkgconfig:$P
 - [x] `scripts/verify_hardware.sh` - 硬件验证脚本
 - [x] `cmake/FindDPDK.cmake` - CMake 模块
 - [x] `README.md` - 项目说明
+- [x] `scripts/bind_nic.sh` - 网卡绑定/解绑脚本
+- [x] `CLAUDE.md` - 物理环境文档
 
 ### 待创建源代码文件
 
