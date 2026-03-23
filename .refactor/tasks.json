@@ -162,7 +162,7 @@
         "src/cli/arg_parser.cpp",
         "tests/unit/cli/test_arg_parser.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T005",

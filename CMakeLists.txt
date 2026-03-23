@@ -76,6 +76,7 @@ find_package(DPDK REQUIRED)
 # 使用 FetchContent 自动下载和构建 GTest，无需系统安装
 if(BUILD_TESTING)
     include(FetchContent)
+    include(GoogleTest)
 
     # 尝试查找系统安装的 GTest
     find_package(GTest QUIET)
