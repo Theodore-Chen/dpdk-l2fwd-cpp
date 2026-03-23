@@ -202,6 +202,12 @@ if(COMMON_SOURCES)
         PRIVATE
             ${DPDK_CFLAGS}
     )
+
+    # DPDK 需要的编译选项以支持 SSE/AVX 指令
+    target_compile_options(l2fwd_common
+        PRIVATE
+            -march=native
+    )
 endif()
 
 # 创建主可执行文件

@@ -331,7 +331,7 @@
         "src/dpdk/mempool.cpp",
         "tests/unit/dpdk/test_mempool.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T011",
