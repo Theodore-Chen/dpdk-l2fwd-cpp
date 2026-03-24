@@ -107,16 +107,6 @@ TEST(PortManagerTest, GetPortCount) {
 }
 
 
-/// @brief 测试获取 Ethdev 指针
-TEST(PortManagerTest, GetEthdev) {
-    PortManager manager;
-
-    // 未添加的端口
-    EXPECT_EQ(manager.get_ethdev(0), nullptr);
-    EXPECT_EQ(manager.get_ethdev(1), nullptr);
-}
-
-
 /// @brief 测试获取不存在的端口信息
 TEST(PortManagerTest, GetPortStatusNotFound) {
     PortManager manager;

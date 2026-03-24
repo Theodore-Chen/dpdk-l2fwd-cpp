@@ -9,8 +9,13 @@
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
-#include "dpdk/ethdev.hpp"
 #include "dpdk/mempool.hpp"
+
+// DPDK ethdev 头文件
+extern "C" {
+#include <rte_ethdev.h>
+#include <rte_mbuf.h>
+}
 
 
 namespace l2fwd {
@@ -28,9 +33,8 @@ namespace {
     /// @brief 链路状态检查间隔（毫秒）
     constexpr uint32_t LINK_CHECK_INTERVAL_MS = 100;
 
-    /// @brief 最大链路检查次数
-    constexpr uint32_t MAX_LINK_CHECKS =
-        DEFAULT_LINK_UP_TIMEOUT_MS / LINK_CHECK_INTERVAL_MS;
+    /// @brief MAC 地址字节数
+    constexpr std::size_t MAC_ADDR_BYTES = 6;
 } // namespace
 
 
@@ -70,11 +74,186 @@ public:
 };
 
 
-/// @brief MAC 地址获取失败异常
-class MacAddrException : public PortManagerException {
+/// @brief 端口配置失败异常
+class PortConfigException : public PortManagerException {
 public:
-    explicit MacAddrException(const std::string& msg)
+    explicit PortConfigException(const std::string& msg)
         : PortManagerException(msg) {}
+};
+
+
+/// @brief 队列配置失败异常
+class QueueConfigException : public PortManagerException {
+public:
+    explicit QueueConfigException(const std::string& msg)
+        : PortManagerException(msg) {}
+};
+
+
+/// @brief 端口启动失败异常
+class PortStartException : public PortManagerException {
+public:
+    explicit PortStartException(const std::string& msg)
+        : PortManagerException(msg) {}
+};
+
+
+/// @brief 端口停止失败异常
+class PortStopException : public PortManagerException {
+public:
+    explicit PortStopException(const std::string& msg)
+        : PortManagerException(msg) {}
+};
+
+
+// ============================================================================
+// MAC 地址类型
+// ============================================================================
+
+/// @brief MAC 地址类型
+class MacAddr {
+public:
+    /// @brief 默认构造函数（零地址）
+    MacAddr()
+        : bytes_{{0}} {}
+
+    /// @brief 从字节数组构造
+    explicit MacAddr(const uint8_t addr[MAC_ADDR_BYTES]) {
+        for (std::size_t i = 0; i < MAC_ADDR_BYTES; ++i) {
+            bytes_[i] = addr[i];
+        }
+    }
+
+    /// @brief 从 rte_ether_addr 构造
+    explicit MacAddr(const struct rte_ether_addr& addr) {
+        for (std::size_t i = 0; i < MAC_ADDR_BYTES; ++i) {
+            bytes_[i] = addr.addr_bytes[i];
+        }
+    }
+
+    /// @brief 获取指定索引的字节
+    uint8_t operator[](std::size_t index) const {
+        return bytes_[index];
+    }
+
+    /// @brief 转换为字符串表示
+    std::string to_string() const {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%02x:%02x:%02x:%02x:%02x:%02x",
+                 bytes_[0], bytes_[1], bytes_[2],
+                 bytes_[3], bytes_[4], bytes_[5]);
+        return std::string(buf);
+    }
+
+    /// @brief 检查是否为零地址
+    bool is_zero() const {
+        for (std::size_t i = 0; i < MAC_ADDR_BYTES; ++i) {
+            if (bytes_[i] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// @brief 比较运算符
+    bool operator==(const MacAddr& other) const {
+        return bytes_ == other.bytes_;
+    }
+
+    bool operator!=(const MacAddr& other) const {
+        return !(*this == other);
+    }
+
+private:
+    std::array<uint8_t, MAC_ADDR_BYTES> bytes_;
+};
+
+
+// ============================================================================
+// 链路状态结构
+// ============================================================================
+
+/// @brief 链路状态信息
+struct LinkStatus {
+    /// @brief 链路是否启用
+    bool link_up;
+
+    /// @brief 链路速度（Mbps）
+    uint32_t link_speed;
+
+    /// @brief 全双工模式
+    bool link_full_duplex;
+
+    /// @brief 自动协商
+    bool link_autoneg;
+
+    /// @brief 默认构造函数（链路断开）
+    LinkStatus()
+        : link_up(false),
+          link_speed(0),
+          link_full_duplex(false),
+          link_autoneg(false) {}
+
+    /// @brief 从 rte_eth_link 构造
+    explicit LinkStatus(const struct rte_eth_link& link)
+        : link_up(link.link_status == RTE_ETH_LINK_UP),
+          link_speed(link.link_speed),
+          link_full_duplex(link.link_duplex == RTE_ETH_LINK_FULL_DUPLEX),
+          link_autoneg(link.link_autoneg == RTE_ETH_LINK_AUTONEG) {}
+};
+
+
+// ============================================================================
+// 端口配置结构
+// ============================================================================
+
+/// @brief RX 队列配置
+struct RxQueueConfig {
+    /// @brief 队列描述符数量
+    uint16_t nb_desc;
+
+    /// @brief 内存池指针
+    struct rte_mempool* mempool;
+
+    /// @brief 套接字 ID
+    uint32_t socket_id;
+
+    /// @brief RX 缓存大小
+    uint16_t cache_size;
+
+    /// @brief 配置结构指针（可选的高级配置）
+    const struct rte_eth_rxconf* rx_conf;
+
+    /// @brief 默认构造函数
+    RxQueueConfig()
+        : nb_desc(common::RX_DESC_PER_QUEUE),
+          mempool(nullptr),
+          socket_id(0),
+          cache_size(32),
+          rx_conf(nullptr) {}
+};
+
+
+/// @brief TX 队列配置
+struct TxQueueConfig {
+    /// @brief 队列描述符数量
+    uint16_t nb_desc;
+
+    /// @brief 套接字 ID
+    uint32_t socket_id;
+
+    /// @brief TX 缓存大小
+    uint16_t cache_size;
+
+    /// @brief 配置结构指针（可选的高级配置）
+    const struct rte_eth_txconf* tx_conf;
+
+    /// @brief 默认构造函数
+    TxQueueConfig()
+        : nb_desc(common::TX_DESC_PER_QUEUE),
+          socket_id(0),
+          cache_size(32),
+          tx_conf(nullptr) {}
 };
 
 
@@ -149,6 +328,41 @@ struct PortStatus {
 
 
 // ============================================================================
+// 端口内部状态（存储在数组中）
+// ============================================================================
+
+/// @brief 端口内部状态
+struct PortState {
+    /// @brief 端口是否已初始化
+    bool initialized;
+
+    /// @brief 端口是否已配置
+    bool configured;
+
+    /// @brief 端口是否已启动
+    bool started;
+
+    /// @brief RX 队列数量
+    uint16_t nb_rx_queues;
+
+    /// @brief TX 队列数量
+    uint16_t nb_tx_queues;
+
+    /// @brief promiscuous 模式状态
+    bool promiscuous_enabled;
+
+    /// @brief 默认构造函数
+    PortState()
+        : initialized(false),
+          configured(false),
+          started(false),
+          nb_rx_queues(0),
+          nb_tx_queues(0),
+          promiscuous_enabled(false) {}
+};
+
+
+// ============================================================================
 // PortManager 类
 // ============================================================================
 
@@ -176,7 +390,7 @@ struct PortStatus {
 /// port_manager.start_all_ports();
 ///
 /// // 获取端口 MAC 地址
-/// l2fwd::dpdk::MacAddr mac = port_manager.get_mac_addr(0);
+/// l2fwd::core::MacAddr mac = port_manager.get_mac_addr(0);
 ///
 /// // 启用 promiscuous 模式
 /// port_manager.promiscuous_enable(0);
@@ -242,7 +456,7 @@ public:
     /// @brief 启动指定端口
     /// @param port_id 端口 ID
     /// @throws PortNotFoundException 端口不存在
-    /// @throws dpdk::PortStartException 启动失败
+    /// @throws PortStartException 启动失败
     void start_port(common::port_id port_id);
 
     /// @brief 启动所有已初始化的端口
@@ -251,7 +465,7 @@ public:
     /// @brief 停止指定端口
     /// @param port_id 端口 ID
     /// @throws PortNotFoundException 端口不存在
-    /// @throws dpdk::PortStopException 停止失败
+    /// @throws PortStopException 停止失败
     void stop_port(common::port_id port_id);
 
     /// @brief 停止所有已启动的端口
@@ -287,14 +501,13 @@ public:
     /// @param port_id 端口 ID
     /// @return MAC 地址
     /// @throws PortNotFoundException 端口不存在
-    /// @throws MacAddrException 获取失败
-    dpdk::MacAddr get_mac_addr(common::port_id port_id) const;
+    MacAddr get_mac_addr(common::port_id port_id) const;
 
     /// @brief 获取指定端口的链路状态
     /// @param port_id 端口 ID
     /// @return 链路状态信息
     /// @throws PortNotFoundException 端口不存在
-    dpdk::LinkStatus get_link_status(common::port_id port_id) const;
+    LinkStatus get_link_status(common::port_id port_id) const;
 
     /// @brief 获取指定端口的完整状态信息
     /// @param port_id 端口 ID
@@ -302,15 +515,32 @@ public:
     /// @throws PortNotFoundException 端口不存在
     PortStatus get_port_status(common::port_id port_id) const;
 
-    /// @brief 获取 Ethdev 对象指针
-    /// @param port_id 端口 ID
-    /// @return Ethdev 对象指针，不存在返回 nullptr
-    dpdk::Ethdev* get_ethdev(common::port_id port_id);
 
-    /// @brief 获取 Ethdev 对象指针（常量）
+    // ========================================================================
+    // RX/TX 操作
+    // ========================================================================
+
+    /// @brief 从指定队列接收一批数据包
     /// @param port_id 端口 ID
-    /// @return Ethdev 对象指针，不存在返回 nullptr
-    const dpdk::Ethdev* get_ethdev(common::port_id port_id) const;
+    /// @param queue_id 队列 ID
+    /// @param rx_pkts 接收的 mbuf 数组
+    /// @param nb_pkts 可接收的最大包数量
+    /// @return 实际接收的包数量
+    uint16_t rx_burst(common::port_id port_id,
+                      common::queue_id queue_id,
+                      struct rte_mbuf** rx_pkts,
+                      const uint16_t nb_pkts);
+
+    /// @brief 向指定队列发送一批数据包
+    /// @param port_id 端口 ID
+    /// @param queue_id 队列 ID
+    /// @param tx_pkts 要发送的 mbuf 数组
+    /// @param nb_pkts 要发送的包数量
+    /// @return 实际发送的包数量
+    uint16_t tx_burst(common::port_id port_id,
+                      common::queue_id queue_id,
+                      struct rte_mbuf** tx_pkts,
+                      const uint16_t nb_pkts);
 
 
     // ========================================================================
@@ -321,6 +551,11 @@ public:
     /// @param port_id 端口 ID
     /// @return true 存在，false 不存在
     bool has_port(common::port_id port_id) const;
+
+    /// @brief 检查端口是否已启动
+    /// @param port_id 端口 ID
+    /// @return true 已启动，false 未启动
+    bool is_started(common::port_id port_id) const;
 
     /// @brief 获取已管理的端口数量
     /// @return 端口数量
@@ -365,16 +600,37 @@ private:
     /// @return true 有效，false 无效
     bool is_valid_port_id(common::port_id port_id) const;
 
+    /// @brief 配置端口
+    /// @param port_id 端口 ID
+    /// @param config 端口配置
+    /// @throws PortConfigException 配置失败
+    void configure_port(common::port_id port_id, const PortManagerConfig& config);
+
+    /// @brief 设置 RX 队列
+    /// @param port_id 端口 ID
+    /// @param queue_id 队列 ID
+    /// @param config RX 队列配置
+    /// @throws QueueConfigException 配置失败
+    void setup_rx_queue(common::port_id port_id,
+                        common::queue_id queue_id,
+                        const RxQueueConfig& config);
+
+    /// @brief 设置 TX 队列
+    /// @param port_id 端口 ID
+    /// @param queue_id 队列 ID
+    /// @param config TX 队列配置
+    /// @throws QueueConfigException 配置失败
+    void setup_tx_queue(common::port_id port_id,
+                        common::queue_id queue_id,
+                        const TxQueueConfig& config);
+
 
     // ========================================================================
     // 成员变量
     // ========================================================================
 
-    /// @brief Ethdev 对象指针数组
-    std::array<dpdk::Ethdev*, common::MAX_PORTS> ethdevs_;
-
-    /// @brief 端口 promiscuous 模式状态数组
-    std::array<bool, common::MAX_PORTS> promiscuous_states_;
+    /// @brief 端口状态数组
+    std::array<PortState, common::MAX_PORTS> port_states_;
 
     /// @brief 已管理的端口数量
     uint16_t port_count_;

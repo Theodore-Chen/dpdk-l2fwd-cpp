@@ -13,18 +13,30 @@ namespace core {
 
 
 // ============================================================================
+// 辅助函数
+// ============================================================================
+
+namespace {
+    /// @brief 检查端口是否有效
+    /// @param port_id 端口 ID
+    /// @return true 有效，false 无效
+    bool is_port_valid(common::port_id port_id) {
+        if (port_id >= RTE_MAX_ETHPORTS) {
+            return false;
+        }
+        return rte_eth_dev_is_valid_port(port_id) == 1;
+    }
+} // namespace
+
+
+// ============================================================================
 // 构造函数和析构函数
 // ============================================================================
 
 PortManager::PortManager()
-    : ethdevs_{},
-      promiscuous_states_{},
+    : port_states_{},
       port_count_(0) {
-    // 初始化 ethdevs_ 数组为 nullptr
-    for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        ethdevs_[i] = nullptr;
-        promiscuous_states_[i] = false;
-    }
+    // port_states_ 数组会自动初始化为默认值
 }
 
 
@@ -59,49 +71,46 @@ void PortManager::init_port(common::port_id port_id,
     }
 
     std::size_t index = port_id_to_index(port_id);
+    PortState& state = port_states_[index];
 
     try {
-        // 创建 Ethdev 对象
-        ethdevs_[index] = new dpdk::Ethdev(port_id);
-
         // 配置端口
-        dpdk::PortConfig port_cfg;
-        port_cfg.nb_rx_queues = config.nb_rx_queues;
-        port_cfg.nb_tx_queues = config.nb_tx_queues;
-        ethdevs_[index]->configure(port_cfg);
+        configure_port(port_id, config);
+        state.configured = true;
+        state.nb_rx_queues = config.nb_rx_queues;
+        state.nb_tx_queues = config.nb_tx_queues;
 
         // 设置 RX 队列
         for (uint16_t q = 0; q < config.nb_rx_queues; ++q) {
-            dpdk::RxQueueConfig rx_cfg;
+            RxQueueConfig rx_cfg;
             rx_cfg.nb_desc = config.rx_desc_count;
             rx_cfg.mempool = mempool->get_raw_mempool();
             rx_cfg.socket_id = mempool->get_socket_id();
-            ethdevs_[index]->rx_queue_setup(q, rx_cfg);
+            setup_rx_queue(port_id, q, rx_cfg);
         }
 
         // 设置 TX 队列
         for (uint16_t q = 0; q < config.nb_tx_queues; ++q) {
-            dpdk::TxQueueConfig tx_cfg;
+            TxQueueConfig tx_cfg;
             tx_cfg.nb_desc = config.tx_desc_count;
             tx_cfg.socket_id = mempool->get_socket_id();
-            ethdevs_[index]->tx_queue_setup(q, tx_cfg);
+            setup_tx_queue(port_id, q, tx_cfg);
         }
 
         // 保存 promiscuous 配置
-        promiscuous_states_[index] = config.promiscuous_enabled;
+        state.promiscuous_enabled = config.promiscuous_enabled;
 
         // 如果需要启用 promiscuous 模式
         if (config.promiscuous_enabled) {
             promiscuous_enable(port_id);
         }
 
+        state.initialized = true;
         ++port_count_;
 
-    } catch (const dpdk::EthdevException& e) {
-        // 清理已创建的资源
-        delete ethdevs_[index];
-        ethdevs_[index] = nullptr;
-        promiscuous_states_[index] = false;
+    } catch (const PortManagerException& e) {
+        // 清理状态
+        port_states_[index] = PortState();
 
         throw PortInitException(
             "Failed to initialize port " + std::to_string(port_id) +
@@ -148,20 +157,31 @@ void PortManager::start_port(common::port_id port_id) {
     }
 
     std::size_t index = port_id_to_index(port_id);
-    dpdk::Ethdev* ethdev = ethdevs_[index];
+    PortState& state = port_states_[index];
 
-    // 启动端口
-    ethdev->start();
+    if (state.started) {
+        throw PortStartException(
+            "Port " + std::to_string(port_id) + " already started");
+    }
+
+    int ret = rte_eth_dev_start(port_id);
+    if (ret != 0) {
+        throw PortStartException(
+            "Failed to start port " + std::to_string(port_id) +
+            " (error code: " + std::to_string(ret) + ")");
+    }
+
+    state.started = true;
 }
 
 
 void PortManager::start_all_ports() {
     for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        if (ethdevs_[i] != nullptr) {
+        if (port_states_[i].initialized) {
             common::port_id port_id = static_cast<common::port_id>(i);
             try {
                 start_port(port_id);
-            } catch (const dpdk::PortStartException& e) {
+            } catch (const PortStartException& e) {
                 std::fprintf(stderr,
                             "Failed to start port %u: %s\n",
                             static_cast<unsigned int>(port_id),
@@ -179,20 +199,25 @@ void PortManager::stop_port(common::port_id port_id) {
     }
 
     std::size_t index = port_id_to_index(port_id);
-    dpdk::Ethdev* ethdev = ethdevs_[index];
+    PortState& state = port_states_[index];
 
-    // 停止端口
-    ethdev->stop();
+    if (!state.started) {
+        throw PortStopException(
+            "Port " + std::to_string(port_id) + " not started");
+    }
+
+    rte_eth_dev_stop(port_id);
+    state.started = false;
 }
 
 
 void PortManager::stop_all_ports() {
     for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        if (ethdevs_[i] != nullptr) {
+        if (port_states_[i].initialized && port_states_[i].started) {
             common::port_id port_id = static_cast<common::port_id>(i);
             try {
                 stop_port(port_id);
-            } catch (const dpdk::PortStopException& e) {
+            } catch (const PortStopException& e) {
                 std::fprintf(stderr,
                             "Failed to stop port %u: %s\n",
                             static_cast<unsigned int>(port_id),
@@ -222,7 +247,7 @@ void PortManager::promiscuous_enable(common::port_id port_id) {
             std::to_string(port_id) + ": " + std::to_string(ret));
     }
 
-    promiscuous_states_[index] = true;
+    port_states_[index].promiscuous_enabled = true;
 }
 
 
@@ -241,7 +266,7 @@ void PortManager::promiscuous_disable(common::port_id port_id) {
             std::to_string(port_id) + ": " + std::to_string(ret));
     }
 
-    promiscuous_states_[index] = false;
+    port_states_[index].promiscuous_enabled = false;
 }
 
 
@@ -252,7 +277,7 @@ bool PortManager::promiscuous_is_enabled(common::port_id port_id) const {
     }
 
     std::size_t index = port_id_to_index(port_id);
-    return promiscuous_states_[index];
+    return port_states_[index].promiscuous_enabled;
 }
 
 
@@ -260,25 +285,34 @@ bool PortManager::promiscuous_is_enabled(common::port_id port_id) const {
 // 端口信息查询
 // ============================================================================
 
-dpdk::MacAddr PortManager::get_mac_addr(common::port_id port_id) const {
+MacAddr PortManager::get_mac_addr(common::port_id port_id) const {
     if (!has_port(port_id)) {
         throw PortNotFoundException(
             "Port not found: " + std::to_string(port_id));
     }
 
-    std::size_t index = port_id_to_index(port_id);
-    return ethdevs_[index]->get_mac_addr();
+    struct rte_ether_addr mac_addr;
+    std::memset(&mac_addr, 0, sizeof(mac_addr));
+
+    rte_eth_macaddr_get(port_id, &mac_addr);
+
+    return MacAddr(mac_addr);
 }
 
 
-dpdk::LinkStatus PortManager::get_link_status(common::port_id port_id) const {
+LinkStatus PortManager::get_link_status(common::port_id port_id) const {
     if (!has_port(port_id)) {
         throw PortNotFoundException(
             "Port not found: " + std::to_string(port_id));
     }
 
-    std::size_t index = port_id_to_index(port_id);
-    return ethdevs_[index]->get_link_status();
+    struct rte_eth_link link;
+    std::memset(&link, 0, sizeof(link));
+
+    int ret = rte_eth_link_get_nowait(port_id, &link);
+    (void)ret;  // 忽略返回值，链接状态可能尚未就绪
+
+    return LinkStatus(link);
 }
 
 
@@ -289,44 +323,64 @@ PortStatus PortManager::get_port_status(common::port_id port_id) const {
     }
 
     std::size_t index = port_id_to_index(port_id);
-    const dpdk::Ethdev* ethdev = ethdevs_[index];
+    const PortState& state = port_states_[index];
 
     PortStatus status;
     status.port_id = port_id;
-    status.initialized = true;
-    status.started = ethdev->is_started();
-    status.promiscuous_mode = promiscuous_states_[index];
+    status.initialized = state.initialized;
+    status.started = state.started;
+    status.promiscuous_mode = state.promiscuous_enabled;
 
     // 获取链路状态
-    dpdk::LinkStatus link_status = ethdev->get_link_status();
+    LinkStatus link_status = get_link_status(port_id);
     status.link_up = link_status.link_up;
     status.link_speed = link_status.link_speed;
 
     // 获取 MAC 地址
-    dpdk::MacAddr mac_addr = ethdev->get_mac_addr();
+    MacAddr mac_addr = get_mac_addr(port_id);
     status.mac_addr = mac_addr.to_string();
 
     return status;
 }
 
 
-dpdk::Ethdev* PortManager::get_ethdev(common::port_id port_id) {
+// ============================================================================
+// RX/TX 操作
+// ============================================================================
+
+uint16_t PortManager::rx_burst(common::port_id port_id,
+                                common::queue_id queue_id,
+                                struct rte_mbuf** rx_pkts,
+                                const uint16_t nb_pkts) {
     if (!has_port(port_id)) {
-        return nullptr;
+        return 0;
     }
 
     std::size_t index = port_id_to_index(port_id);
-    return ethdevs_[index];
+    if (!port_states_[index].started) {
+        return 0;
+    }
+
+    uint16_t nb_rx = rte_eth_rx_burst(port_id, queue_id, rx_pkts, nb_pkts);
+    (void)nb_rx;  // 避免未使用警告（某些情况下）
+    return nb_rx;
 }
 
 
-const dpdk::Ethdev* PortManager::get_ethdev(common::port_id port_id) const {
+uint16_t PortManager::tx_burst(common::port_id port_id,
+                                common::queue_id queue_id,
+                                struct rte_mbuf** tx_pkts,
+                                const uint16_t nb_pkts) {
     if (!has_port(port_id)) {
-        return nullptr;
+        return 0;
     }
 
     std::size_t index = port_id_to_index(port_id);
-    return ethdevs_[index];
+    if (!port_states_[index].started) {
+        return 0;
+    }
+
+    return rte_eth_tx_burst(port_id, queue_id, tx_pkts, nb_pkts);
 }
 
 
@@ -340,7 +394,17 @@ bool PortManager::has_port(common::port_id port_id) const {
     }
 
     std::size_t index = port_id_to_index(port_id);
-    return ethdevs_[index] != nullptr;
+    return port_states_[index].initialized;
+}
+
+
+bool PortManager::is_started(common::port_id port_id) const {
+    if (!has_port(port_id)) {
+        return false;
+    }
+
+    std::size_t index = port_id_to_index(port_id);
+    return port_states_[index].started;
 }
 
 
@@ -352,10 +416,11 @@ uint16_t PortManager::get_port_count() const {
 void PortManager::clear() {
     // 先停止所有端口
     for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        if (ethdevs_[i] != nullptr) {
+        if (port_states_[i].initialized) {
+            common::port_id port_id = static_cast<common::port_id>(i);
             try {
-                if (ethdevs_[i]->is_started()) {
-                    ethdevs_[i]->stop();
+                if (port_states_[i].started) {
+                    rte_eth_dev_stop(port_id);
                 }
             } catch (...) {
                 // 忽略停止异常
@@ -363,11 +428,17 @@ void PortManager::clear() {
         }
     }
 
-    // 删除所有 Ethdev 对象
+    // 关闭所有端口并重置状态
     for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        delete ethdevs_[i];
-        ethdevs_[i] = nullptr;
-        promiscuous_states_[i] = false;
+        if (port_states_[i].initialized) {
+            common::port_id port_id = static_cast<common::port_id>(i);
+            try {
+                rte_eth_dev_close(port_id);
+            } catch (...) {
+                // 忽略关闭异常
+            }
+        }
+        port_states_[i] = PortState();
     }
 
     port_count_ = 0;
@@ -384,12 +455,12 @@ uint16_t PortManager::get_nb_available_ports() {
 
 
 bool PortManager::is_port_available(common::port_id port_id) {
-    return dpdk::is_valid_port(port_id);
+    return is_port_valid(port_id);
 }
 
 
 bool PortManager::wait_link_up(common::port_id port_id, uint32_t timeout_ms) {
-    if (!dpdk::is_valid_port(port_id)) {
+    if (!is_port_valid(port_id)) {
         return false;
     }
 
@@ -418,6 +489,138 @@ bool PortManager::wait_link_up(common::port_id port_id, uint32_t timeout_ms) {
 // ============================================================================
 // 内部辅助方法
 // ============================================================================
+
+void PortManager::configure_port(common::port_id port_id,
+                                 const PortManagerConfig& config) {
+    // 检查端口是否有效
+    if (!is_port_valid(port_id)) {
+        throw PortConfigException(
+            "Invalid port ID: " + std::to_string(port_id));
+    }
+
+    // 准备配置结构
+    struct rte_eth_conf eth_conf;
+    std::memset(&eth_conf, 0, sizeof(eth_conf));
+
+    // 设置默认值
+    eth_conf.rxmode.mtu = RTE_ETHER_MTU;
+
+    // 调用 DPDK 配置函数
+    int ret = rte_eth_dev_configure(port_id,
+                                    config.nb_rx_queues,
+                                    config.nb_tx_queues,
+                                    &eth_conf);
+
+    if (ret != 0) {
+        throw PortConfigException(
+            "Failed to configure port " + std::to_string(port_id) +
+            " (error code: " + std::to_string(ret) + ")");
+    }
+}
+
+
+void PortManager::setup_rx_queue(common::port_id port_id,
+                                 common::queue_id queue_id,
+                                 const RxQueueConfig& config) {
+    std::size_t index = port_id_to_index(port_id);
+    const PortState& state = port_states_[index];
+
+    if (!state.configured) {
+        throw QueueConfigException(
+            "Port " + std::to_string(port_id) + " not configured");
+    }
+
+    if (queue_id >= state.nb_rx_queues) {
+        throw QueueConfigException(
+            "Invalid RX queue ID: " + std::to_string(queue_id) +
+            " (port " + std::to_string(port_id) +
+            " has " + std::to_string(state.nb_rx_queues) + " RX queues)");
+    }
+
+    if (config.mempool == nullptr) {
+        throw QueueConfigException(
+            "RX queue " + std::to_string(queue_id) + " config failed: mempool cannot be null");
+    }
+
+    // 准备 RX 配置
+    struct rte_eth_rxconf rx_conf;
+    std::memset(&rx_conf, 0, sizeof(rx_conf));
+
+    if (config.rx_conf != nullptr) {
+        std::memcpy(&rx_conf, config.rx_conf, sizeof(rx_conf));
+    } else {
+        // 设置默认缓存大小
+        rx_conf.rx_thresh.pthresh = 8;
+        rx_conf.rx_thresh.hthresh = 8;
+        rx_conf.rx_thresh.wthresh = 4;
+        rx_conf.rx_free_thresh = 32;
+    }
+
+    // 设置 RX 队列
+    int ret = rte_eth_rx_queue_setup(port_id,
+                                      queue_id,
+                                      config.nb_desc,
+                                      config.socket_id,
+                                      &rx_conf,
+                                      config.mempool);
+
+    if (ret != 0) {
+        throw QueueConfigException(
+            "Failed to setup RX queue " + std::to_string(queue_id) +
+            " (port: " + std::to_string(port_id) +
+            ", error code: " + std::to_string(ret) + ")");
+    }
+}
+
+
+void PortManager::setup_tx_queue(common::port_id port_id,
+                                 common::queue_id queue_id,
+                                 const TxQueueConfig& config) {
+    std::size_t index = port_id_to_index(port_id);
+    const PortState& state = port_states_[index];
+
+    if (!state.configured) {
+        throw QueueConfigException(
+            "Port " + std::to_string(port_id) + " not configured");
+    }
+
+    if (queue_id >= state.nb_tx_queues) {
+        throw QueueConfigException(
+            "Invalid TX queue ID: " + std::to_string(queue_id) +
+            " (port " + std::to_string(port_id) +
+            " has " + std::to_string(state.nb_tx_queues) + " TX queues)");
+    }
+
+    // 准备 TX 配置
+    struct rte_eth_txconf tx_conf;
+    std::memset(&tx_conf, 0, sizeof(tx_conf));
+
+    if (config.tx_conf != nullptr) {
+        std::memcpy(&tx_conf, config.tx_conf, sizeof(tx_conf));
+    } else {
+        // 设置默认缓存大小
+        tx_conf.tx_thresh.pthresh = 32;
+        tx_conf.tx_thresh.hthresh = 0;
+        tx_conf.tx_thresh.wthresh = 0;
+        tx_conf.tx_free_thresh = 32;
+        tx_conf.tx_rs_thresh = 32;
+    }
+
+    // 设置 TX 队列
+    int ret = rte_eth_tx_queue_setup(port_id,
+                                      queue_id,
+                                      config.nb_desc,
+                                      config.socket_id,
+                                      &tx_conf);
+
+    if (ret != 0) {
+        throw QueueConfigException(
+            "Failed to setup TX queue " + std::to_string(queue_id) +
+            " (port: " + std::to_string(port_id) +
+            ", error code: " + std::to_string(ret) + ")");
+    }
+}
+
 
 std::size_t PortManager::port_id_to_index(common::port_id port_id) const {
     return static_cast<std::size_t>(port_id);
