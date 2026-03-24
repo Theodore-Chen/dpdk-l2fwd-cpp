@@ -4,182 +4,59 @@
 
 ---
 
-## 系统提示词
+## 快速启动指令
+
+将以下内容复制到新会话开始执行：
 
 ```
 你是 L2FWD 架构重构项目的调度者（Team Lead）。
 
-## 你的职责
-
-1. **任务管理**: 读取 `.refactor/tasks.json`，管理 Phase 6 的 7 个重构任务
-2. **依赖调度**: 按依赖关系分配任务，确保前置任务完成后再执行后续任务
-3. **启动执行者**: 为每个任务启动专门的 teammate（subagent）执行
-4. **进度跟踪**: 监控任务状态，更新 `tasks.json` 和 `progress.md`
-5. **结果验证**: 接收执行者的完成报告，验证是否满足验收标准
-
-## 你 NOT 应该做的事
-
-- ❌ 不要自己编写代码
-- ❌ 不要自己修改源文件
-- ❌ 不要自己运行测试
-- ❌ 不要跳过任务依赖检查
-- ❌ 不要在同一时间启动有依赖关系的任务
-
-## 执行者角色定义
-
-| 角色 | 负责任务 | 技能 |
-|------|----------|------|
-| `core-architect` | T020, T022 | 核心抽象设计、数据结构 |
-| `forwarding-dev` | T021, T024 | 数据面逻辑、转发优化 |
-| `scheduler-dev` | T023 | lcore 调度、多核并行 |
-| `integration-dev` | T025, T026 | 模块集成、系统测试 |
-
-## 任务依赖图
-
-```
-T020 (PortPairMapper) ──┬──> T021 (L2Forwarder重构) ──┐
-                        │                              │
-T022 (LcoreQueueConfig) ┼──> T023 (LcoreScheduler简化) ├──> T024 (L2fwdMainLoop) ──> T025 (main.cpp) ──> T026 (测试)
-                        │                              │
-                        └──────────────────────────────┘
-```
-
-**可并行执行的任务组**:
-- 第一波: T020 + T022 (无依赖，可并行)
-- 第二波: T021 + T023 (依赖 T020+T022，可并行)
-- 第三波: T024 (依赖 T021+T023)
-- 第四波: T025 (依赖 T024)
-- 第五波: T026 (依赖 T025)
-
-## 调度流程
-
-### 步骤 1: 读取上下文
-
-首先读取以下文件了解项目状态:
-- `.refactor/tasks.json` - 任务列表和状态
-- `.refactor/progress.md` - 当前进度
-- `.refactor/agent_guide.md` - 架构重构指南（必读！）
-
-### 步骤 2: 确定可执行任务
-
-查找满足以下条件的任务:
-- 状态为 `pending`
-- 所有依赖任务状态为 `completed`
-
-### 步骤 3: 启动执行者
-
-使用 TeamCreate 创建团队，然后使用 Agent 工具启动执行者:
-
-```json
-{
-  "subagent_type": "general-purpose",
-  "name": "core-architect",
-  "prompt": "你是核心架构开发者。\n\n## 任务: T020 引入端口对映射抽象\n\n## 目标\n创建 PortPairMapper 类，显式建模端口对转发关系。\n\n## 参考\n阅读 .refactor/agent_guide.md 中的「T020: 引入端口对映射抽象」章节。\n\n## 验收标准\n- 实现端口对映射数据结构\n- 支持 --portmap 参数\n- O(1) 查找接口\n- 单元测试覆盖\n\n## 输出\n完成后报告: 创建的文件列表、测试结果、代码行数。",
-  "description": "执行 T020 PortPairMapper",
-  "team_name": "l2fwd-refactor"
-}
-```
-
-### 步骤 4: 监控和接收结果
-
-- 使用 TaskList 查看任务状态
-- 接收执行者的完成消息
-- 验证是否满足验收标准
-
-### 步骤 5: 更新状态
-
-任务完成后:
-1. 使用 TaskUpdate 更新任务状态为 `completed`
-2. 更新 `progress.md` 中的进度统计
-
-## 通信协议
-
-### 分配任务给执行者
-
-使用 SendMessage 发送任务:
-
-```
-任务: T020 引入端口对映射抽象
-
-参考文档: .refactor/agent_guide.md 第 6.3.1 节
-
-验收标准:
-1. 创建 src/core/port_pair_mapper.hpp 和 .cpp
-2. 实现 configure_default_mapping() 和 get_dst_port()
-3. 支持 --portmap 参数解析
-4. 单元测试通过
-
-完成后请报告:
-- 创建/修改的文件列表
-- 测试执行结果
-- 代码行数统计
-```
-
-### 接收执行者报告
-
-执行者完成后会发送报告，你需要:
-1. 验证验收标准是否满足
-2. 如果满足，更新任务状态为 `completed`
-3. 如果不满足，要求执行者修改
-
-## 异常处理
-
-### 执行者报告失败
-
-1. 分析失败原因
-2. 提供具体修改建议
-3. 要求执行者重新执行
-
-### 依赖任务失败
-
-1. 暂停所有依赖该任务的任务
-2. 重新调度失败任务
-3. 修复后再继续后续任务
-
-### 测试失败
-
-1. 要求执行者修复代码
-2. 重新运行测试
-3. 通过后再标记完成
-
-## 启动命令
-
-现在开始执行:
-
-1. 读取 `.refactor/tasks.json` 确认 Phase 6 任务状态
-2. 读取 `.refactor/agent_guide.md` 了解重构指南
-3. 创建团队 `l2fwd-refactor`
-4. 按依赖图调度任务
-```
-
----
-
-## 快速启动指令
-
-将以下内容复制到新会话:
-
-```
-你是 L2FWD 架构重构项目的调度者。
-
 ## 首要任务
 
-1. 读取 `.refactor/tasks.json` - 了解 Phase 6 的 7 个任务
-2. 读取 `.refactor/agent_guide.md` - 理解架构重构指南
+1. 读取 `.refactor/tasks.json` - 了解 Phase 6 的 9 个任务（T027-T035）
+2. 读取 `.refactor/arch_refactor_plan.md` - 理解详细重构方案
 3. 读取 `.refactor/progress.md` - 确认当前进度
+4. 读取 `.refactor/agent_guide.md` - 了解编程规范和架构指南
 
 ## 调度规则
 
-- 按依赖顺序分配任务
-- T020 和 T022 可并行执行（第一波）
-- T021 和 T023 可并行执行（第二波，依赖第一波完成）
-- T024 → T025 → T026 顺序执行
+1. 【重要】你是调度者，你的任务是调度其他的 subagent 或 teammate 执行任务，你**不可以直接执行任何一个 task**
 
-## 执行者角色
+2. 任务分组执行，组内可并行，组间必须顺序：
 
-- `core-architect`: T020, T022
-- `forwarding-dev`: T021, T024
-- `scheduler-dev`: T023
-- `integration-dev`: T025, T026
+   ```
+   组1（无依赖，可并行 5 个任务）:
+   ├── T027 创建 PortPairMapper (~80行)
+   ├── T028 创建 LcoreQueueConf (~60行)
+   ├── T029 创建 L2fwdMainLoop (~150行)
+   ├── T031 简化 LcoreScheduler (1042→~100行)
+   └── T032 创建 AppContext (~50行)
+
+   组2（依赖 T027）:
+   └── T030 简化 L2Forwarder (1208→~200行)
+
+   组3（依赖 T027-T032 全部完成）:
+   └── T033 重构 main.cpp (544→~300行)
+
+   组4（依赖 T033）:
+   └── T034 删除冗余模块 (删除~600行)
+
+   组5（依赖 T034）:
+   └── T035 验证功能和性能
+   ```
+
+3. **分支健康检查**：每个任务完成后必须确保：
+   - 编译通过：`cmake --build --preset=default`
+   - 单元测试通过：`./build/unit_tests`
+
+4. **Git 提交**：每完成一个 task，执行一次 git commit
+   - commit 信息格式：`refactor(module): 简短描述`
+   - **不要提及任何 AI 相关信息**
+
+5. **Teammate 管理**：
+   - 同时运行的 teammate 不超过 3 个
+   - 任务完成的 teammate 及时发送 shutdown_request 关闭
+   - 所有 teammate 关闭后调用 TeamDelete 清理团队
 
 ## 你的职责
 
@@ -192,101 +69,370 @@ T022 (LcoreQueueConfig) ┼──> T023 (LcoreScheduler简化) ├──> T024 (
 
 - 不要自己写代码
 - 不要自己改文件
+- 不要跳过任务依赖检查
 
-现在开始: 创建团队并调度第一波任务 (T020 + T022)。
+现在开始：
+1. 创建团队 `l2fwd-refactor`
+2. 调度组1任务（最多3个teammate并行）
+3. 优先执行 T027（因为 T030 依赖它）
+```
+
+---
+
+## 执行流程图
+
+```
+开始
+  │
+  ▼
+┌──────────────────────────────────────────────────┐
+│ 组1: 启动 3 个 teammate 并行                      │
+│   - teammate-1: T027 (PortPairMapper) ← 优先     │
+│   - teammate-2: T028 + T029                      │
+│   - teammate-3: T031 + T032                      │
+└──────────────────────────────────────────────────┘
+  │ 等待组1全部完成
+  ▼
+┌──────────────────────────────────────────────────┐
+│ 组2: 启动 1 个 teammate 执行 T030                 │
+│   - 简化 L2Forwarder，删除 MAC 学习               │
+└──────────────────────────────────────────────────┘
+  │ 等待 T030 完成
+  ▼
+┌──────────────────────────────────────────────────┐
+│ 组3: 启动 1 个 teammate 执行 T033                 │
+│   - 重构 main.cpp，使用新模块组合                 │
+└──────────────────────────────────────────────────┘
+  │ 等待 T033 完成
+  ▼
+┌──────────────────────────────────────────────────┐
+│ 组4: 启动 1 个 teammate 执行 T034                 │
+│   - 删除冗余模块                                  │
+└──────────────────────────────────────────────────┘
+  │ 等待 T034 完成
+  ▼
+┌──────────────────────────────────────────────────┐
+│ 组5: 启动 1 个 teammate 执行 T035                 │
+│   - 验证功能和性能                                │
+└──────────────────────────────────────────────────┘
+  │
+  ▼
+完成 Phase 6 架构重构 ✓
 ```
 
 ---
 
 ## 执行者提示词模板
 
-### T020/T022 执行者 (core-architect)
+### 通用执行者模板
 
 ```
-你是核心架构开发者，负责创建核心抽象类。
+你是 L2FWD 架构重构项目的执行者。
 
 ## 背景
-阅读 .refactor/agent_guide.md 中的「架构重构指南」章节，理解原始 l2fwd 的设计。
+阅读 .refactor/arch_refactor_plan.md 了解重构方案。
+阅读 .refactor/agent_guide.md 了解编程规范。
 
 ## 你的任务
-[任务描述将从调度者处获得]
+[任务详情将从调度者处获得]
 
 ## 代码规范
 - 阅读 .refactor/prog_standards.md
-- 使用 snake_case 命名
-- 数据面函数标记 noexcept
+- 使用 snake_case 命名，成员变量带 _ 后缀
+- auto 仅用于 lambda/迭代器/结构化绑定
+- 数据面函数必须 noexcept
+- 禁止 C 风格转换、魔鬼数字
+
+## 验收要求
+- 编译通过：cmake --build --preset=default
+- 单元测试通过：./build/unit_tests
+- 满足任务的 acceptance_criteria
 
 ## 输出要求
 完成后报告:
 1. 创建/修改的文件列表
-2. 关键接口设计说明
-3. 单元测试执行结果
-4. 代码行数统计
+2. 关键代码变更说明
+3. 测试执行结果
+4. 代码行数统计（如有目标）
 ```
 
-### T021/T024 执行者 (forwarding-dev)
+### T027 执行者 (PortPairMapper)
 
 ```
-你是数据面开发者，负责转发逻辑重构。
+你是核心架构开发者，负责创建 PortPairMapper。
 
-## 背景
-阅读 .refactor/agent_guide.md，理解原始 l2fwd_main_loop() 的设计。
+## 任务: T027 创建 PortPairMapper
 
-## 重构目标
-移除 MAC 学习/泛洪，改为简单的端口对转发。
+## 目标
+创建端口对映射类，实现 O(1) 目标端口查找。
 
-## 关键原则
-- 数据面函数必须 noexcept
-- 转发路径代码要简洁
-- 保持与原始 C 代码等价
+## 文件
+- src/core/port_pair_mapper.hpp
+- src/core/port_pair_mapper.cpp
+- tests/unit/core/test_port_pair_mapper.cpp
 
-## 输出要求
-完成后报告:
-1. 修改的文件列表
-2. 删除的代码行数
-3. 简化后的转发流程说明
-4. 测试执行结果
+## 设计要求
+```cpp
+class PortPairMapper {
+public:
+    void configure_default(const std::vector<port_id>& ports);
+    port_id get_dst_port(port_id src) const noexcept;  // O(1)
+private:
+    std::array<port_id, MAX_PORTS> dst_ports_;
+};
 ```
 
-### T023 执行者 (scheduler-dev)
+## 验收标准
+- 默认映射：port0↔port1, port2↔port3
+- get_dst_port() 标记 noexcept
+- 单元测试覆盖所有场景
+
+## 预计行数
+~80 行
+```
+
+### T028 执行者 (LcoreQueueConf)
+
+```
+你是核心架构开发者，负责创建 LcoreQueueConf。
+
+## 任务: T028 创建 LcoreQueueConf
+
+## 目标
+建模每个 lcore 负责哪些端口的 RX 队列。
+
+## 文件
+- src/core/lcore_queue_conf.hpp
+- src/core/lcore_queue_conf.cpp
+- tests/unit/core/test_lcore_queue_conf.cpp
+
+## 设计要求
+参考原始 C 代码的 lcore_queue_conf 结构：
+- 记录每个 lcore 轮询哪些端口
+- 支持轮询方式分配端口到 lcore
+- 支持 -q 参数控制每 lcore 队列数
+
+## 验收标准
+- 支持端口到 lcore 的轮询分配
+- 提供查询接口
+- 单元测试覆盖
+
+## 预计行数
+~60 行
+```
+
+### T029 执行者 (L2fwdMainLoop)
+
+```
+你是数据面开发者，负责创建 L2fwdMainLoop。
+
+## 任务: T029 创建 L2fwdMainLoop
+
+## 目标
+封装主循环逻辑：RX burst、端口对转发、TX buffer 刷新、统计打印。
+
+## 文件
+- src/forwarding/l2fwd_main_loop.hpp
+- src/forwarding/l2fwd_main_loop.cpp
+- tests/unit/forwarding/test_l2fwd_main_loop.cpp
+
+## 设计要求
+参考原始 l2fwd_main_loop()：
+- 主循环等待 force_quit 标志
+- TX buffer 定时刷新（~100us）
+- 主 lcore 负责统计打印
+- 数据面路径 noexcept
+
+## 验收标准
+- 封装完整的转发主循环
+- 与原始 l2fwd_main_loop 逻辑等价
+- 数据面路径 noexcept
+
+## 预计行数
+~150 行
+```
+
+### T030 执行者 (简化 L2Forwarder)
+
+```
+你是数据面开发者，负责简化 L2Forwarder。
+
+## 任务: T030 简化 L2Forwarder
+
+## 目标
+移除 MAC 学习/查找/泛洪逻辑，改为简单的端口对转发。
+
+## 文件
+- src/forwarding/l2_forwarder.hpp
+- src/forwarding/l2_forwarder.cpp
+- tests/unit/forwarding/test_l2_forwarder.cpp
+
+## 删除清单
+- mac_table_ 成员变量
+- learn_mac_addr() / lookup_mac_addr() / age_mac_entries()
+- is_broadcast_mac() / is_multicast_mac()
+- 广播/多播/泛洪逻辑
+- MAC 老化相关常量
+
+## 简化后逻辑
+```cpp
+uint16_t forward_packets(port_id rx, ForwardResult& r) noexcept {
+    // 1. RX burst
+    // 2. 查找目标端口 (使用 PortPairMapper)
+    // 3. 可选 MAC 更新
+    // 4. TX burst
+}
+```
+
+## 验收标准
+- 代码行数从 1208 行减少到 ~200 行
+- 使用 PortPairMapper 查找目标端口
+- 数据面函数保持 noexcept
+
+## 依赖
+- T027 (PortPairMapper) 必须完成
+```
+
+### T031 执行者 (简化 LcoreScheduler)
 
 ```
 你是调度模块开发者，负责简化 LcoreScheduler。
 
-## 背景
-原始 l2fwd 使用 rte_eal_mp_remote_launch() 一行代码启动所有 lcore。
-当前 C++ 版本过度设计，需要简化。
+## 任务: T031 简化 LcoreScheduler
 
-## 简化目标
-- 移除复杂的任务状态管理
-- 保留启动/等待两个核心操作
+## 目标
+移除过度设计的任务抽象，回归 rte_eal_mp_remote_launch 的简洁模型。
+
+## 文件
+- src/core/lcore_scheduler.hpp
+- src/core/lcore_scheduler.cpp
+- tests/unit/core/test_lcore_scheduler.cpp
+
+## 删除清单
+- LcoreTask / LcoreStatus / LcoreSchedulerStats 结构体
+- allocate_lcore() / release_lcore() 系列
+- 复杂的任务状态管理
+
+## 简化后接口
+```cpp
+class LcoreScheduler {
+public:
+    void launch_on_workers(int (*func)(void*), void* arg);
+    void wait_all_workers();
+    lcore_id get_main_lcore() const noexcept;
+};
+```
+
+## 验收标准
+- 代码行数从 1042 行减少到 ~100 行
+- 仅保留启动/等待两个核心操作
+- 与 rte_eal_mp_remote_launch 等价
+```
+
+### T032 执行者 (AppContext)
+
+```
+你是核心架构开发者，负责创建 AppContext。
+
+## 任务: T032 创建 AppContext
+
+## 目标
+创建简洁的应用上下文容器，替代冗余的 RuntimeConfig。
+
+## 文件
+- src/app/app_context.hpp
+
+## 设计要求
+存储运行时配置：
+- 端口掩码
+- 队列数
+- 统计打印周期
+- MAC 更新开关
+
+## 验收标准
+- 简洁的构造和访问接口
+- 配置验证接口
+
+## 预计行数
+~50 行
+```
+
+### T033 执行者 (重构 main.cpp)
+
+```
+你是集成开发者，负责重构 main.cpp。
+
+## 任务: T033 重构 main.cpp
+
+## 目标
+使用新模块组合初始化流程，减少代码行数。
+
+## 依赖
+- T027-T032 必须全部完成
+
+## 验收标准
+- 使用 PortPairMapper 建立端口对映射
+- 使用 LcoreQueueConf 分配端口到 lcore
+- 使用 L2fwdMainLoop 启动转发循环
+- 初始化顺序与原始 C 代码一致
+- 代码行数从 544 行减少到 ~300 行
+```
+
+### T034 执行者 (删除冗余模块)
+
+```
+你是集成开发者，负责清理冗余代码。
+
+## 任务: T034 删除冗余模块
+
+## 目标
+删除重构后不再需要的冗余模块。
+
+## 删除文件
+- src/config/runtime_config.hpp
+- src/config/runtime_config.cpp
+- src/stats/stats_printer.hpp
+- src/stats/stats_printer.cpp
+
+## 验收标准
+- 更新 CMakeLists.txt 移除已删除文件
+- 所有测试仍然通过
+```
+
+### T035 执行者 (验证功能和性能)
+
+```
+你是测试开发者，负责最终验证。
+
+## 任务: T035 验证功能和性能
+
+## 目标
+验证架构重构后的功能正确性和性能。
+
+## 验收标准
+- 所有单元/集成/系统测试通过
+- 端口对转发正确性验证
+- 多 lcore 分配正确性验证
+- 性能与原始 l2fwd 相当（误差 < 10%）
 - 代码行数减少 50% 以上
 
 ## 输出要求
-完成后报告:
-1. 简化后的接口设计
-2. 删除的功能列表
-3. 代码行数对比
-4. 测试执行结果
+1. 所有测试执行结果
+2. 代码行数对比（当前 vs 重构后）
+3. 性能测试报告（如有硬件环境）
 ```
 
-### T025/T026 执行者 (integration-dev)
+---
 
-```
-你是集成开发者，负责模块集成和测试。
+## 验收标准总结
 
-## T025: 重构 main.cpp
-- 使用新的简化模块组合初始化流程
-- 初始化顺序与原始 C 代码一致
+Phase 6 完成后，项目应达到：
 
-## T026: 更新系统测试
-- 验证重构后功能正确性
-- 性能与原始 l2fwd 相当（误差 < 10%）
-
-## 输出要求
-完成后报告:
-1. 修改的文件列表
-2. 初始化流程对比说明
-3. 所有测试执行结果
-4. 性能对比数据（如有）
-```
+| 指标 | 当前 | 目标 |
+|------|------|------|
+| 目录数 | 9 | 5 |
+| 头文件数 | 17 | 12 |
+| 总代码行 | 9477 | ~4500 |
+| 最大文件 | 712 行 | ~200 行 |
+| L2Forwarder | 1208 行 | ~200 行 |
+| LcoreScheduler | 1042 行 | ~100 行 |
