@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 #include <csignal>
 
-#include "signal/signal_handler.hpp"
+#include "common/signal_handler.hpp"
 
 
 // ============================================================================

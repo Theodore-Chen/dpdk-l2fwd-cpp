@@ -16,7 +16,7 @@
 #include "core/mempool_manager.hpp"
 #include "core/port_manager.hpp"
 #include "dpdk/eal_init.hpp"
-#include "signal/signal_handler.hpp"
+#include "common/signal_handler.hpp"
 
 
 namespace {

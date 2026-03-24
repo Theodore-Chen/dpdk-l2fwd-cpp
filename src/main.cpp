@@ -22,7 +22,7 @@
 #include "core/tx_buffer.hpp"
 #include "dpdk/eal_init.hpp"
 #include "forwarding/l2fwd_main_loop.hpp"
-#include "signal/signal_handler.hpp"
+#include "common/signal_handler.hpp"
 
 
 // ============================================================================
