@@ -379,3 +379,332 @@ export PKG_CONFIG_PATH=$HOME/.local/dpdk-25.11/lib/x86_64-linux-gnu/pkgconfig:$P
 | `.refactor/progress.md` | 进度记录 |
 | `.refactor/agent_guide.md` | 本指南 |
 | `.refactor/subagent_roles.json` | Subagent 角色 |
+| `/home/zqc/code/dpdk/examples/l2fwd/main.c` | 原始 C 代码参考 |
+| `/home/zqc/code/dpdk/examples/l2fwd/ARCHITECTURE.md` | 原始架构文档 |
+
+---
+
+## 架构重构指南（Phase 6）
+
+> **重要**: 当前 C++ 实现与原始 l2fwd C 代码存在重大架构偏差。
+> 执行 Phase 6 任务前，必须理解以下偏差和重构目标。
+
+### 架构偏差概述
+
+| 问题 | 严重程度 | 描述 |
+|------|----------|------|
+| **转发模型根本性偏差** | 🔴 严重 | C++ 实现了 MAC 学习/泛洪，而原始 l2fwd 是简单的端口对转发 |
+| **缺少端口对映射抽象** | 🔴 严重 | 原始代码的 `l2fwd_dst_ports[portid]` 概念未建模 |
+| **L2Forwarder 职责过重** | 🟡 中等 | 同时承担 MAC 学习、转发、TX 缓冲、统计等职责 |
+| **LcoreScheduler 过度设计** | 🟡 中等 | 比原始 `rte_eal_mp_remote_launch` 复杂太多 |
+| **模块划分过度松散** | 🟡 中等 | 8 个目录、16 个头文件，逻辑分散 |
+| **缺少 LcoreQueueConfig 抽象** | 🟡 中等 | `lcore_queue_conf` 概念未正确建模 |
+
+### 原始 C 代码核心设计
+
+原始 l2fwd (`main.c`) 的核心设计极其简洁：
+
+```c
+// 1. 端口对映射 - 直接数组查找
+static uint32_t l2fwd_dst_ports[RTE_MAX_ETHPORTS];
+// port0 ↔ port1, port2 ↔ port3
+dst_port = l2fwd_dst_ports[portid];  // O(1) 查找
+
+// 2. lcore 队列配置 - 每个 lcore 负责哪些端口
+struct lcore_queue_conf {
+    unsigned n_rx_port;
+    unsigned rx_port_list[MAX_RX_QUEUE_PER_LCORE];
+};
+struct lcore_queue_conf lcore_queue_conf[RTE_MAX_LCORE];
+
+// 3. 简单转发 - 无 MAC 学习
+static void l2fwd_simple_forward(struct rte_mbuf *m, unsigned portid) {
+    dst_port = l2fwd_dst_ports[portid];  // 直接查找
+    if (mac_updating)
+        l2fwd_mac_updating(m, dst_port);  // 可选 MAC 更新
+    rte_eth_tx_buffer(dst_port, 0, buffer, m);  // 发送
+}
+
+// 4. lcore 启动 - 一行代码
+rte_eal_mp_remote_launch(l2fwd_launch_one_lcore, NULL, CALL_MAIN);
+```
+
+### 当前 C++ 实现的问题
+
+```
+当前实现（过度复杂）:
+┌─────────────────────────────────────────────────────────────────┐
+│ L2Forwarder::forward_packets():                                 │
+│   1. rx_burst() 接收                                            │
+│   2. extract_src_mac() 提取源 MAC                               │
+│   3. learn_mac_addr() 学习源 MAC        ← 不需要！              │
+│   4. extract_dst_mac() 提取目的 MAC                             │
+│   5. lookup_mac_addr() 查找目的端口      ← 应该是 O(1) 端口查找 │
+│   6. 广播/多播/泛洪处理                 ← 不需要！              │
+│   7. tx_burst() 发送                                            │
+└─────────────────────────────────────────────────────────────────┘
+
+原始设计（简洁）:
+┌─────────────────────────────────────────────────────────────────┐
+│ l2fwd_main_loop():                                              │
+│   1. rte_eth_rx_burst() 接收                                    │
+│   2. l2fwd_simple_forward():                                    │
+│      - dst_port = l2fwd_dst_ports[portid]  ← O(1) 查找          │
+│      - l2fwd_mac_updating() (可选)                              │
+│      - rte_eth_tx_buffer() 发送                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 重构任务详解
+
+#### T020: 引入端口对映射抽象
+
+**目标**: 创建 `PortPairMapper` 类，替代当前的 MAC 学习机制。
+
+**参考原始代码**:
+```c
+// main.c:700-734
+static uint32_t l2fwd_dst_ports[RTE_MAX_ETHPORTS];
+
+// 默认交替配对: port0↔port1, port2↔port3
+if (nb_ports_in_mask % 2) {
+    l2fwd_dst_ports[portid] = last_port;
+    l2fwd_dst_ports[last_port] = portid;
+} else {
+    last_port = portid;
+}
+
+// 自定义配对: --portmap='(0,2),(1,3)'
+for (idx = 0; idx < nb_port_pair_params; idx++) {
+    l2fwd_dst_ports[port_pair_params[idx].port[0]] =
+        port_pair_params[idx].port[1];
+    l2fwd_dst_ports[port_pair_params[idx].port[1]] =
+        port_pair_params[idx].port[0];
+}
+```
+
+**实现要求**:
+```cpp
+class PortPairMapper {
+public:
+    // 配置端口对映射
+    void configure_default_mapping(const std::vector<port_id>& ports);
+    void configure_custom_mapping(const std::string& portmap_str);
+
+    // O(1) 查找目标端口
+    port_id get_dst_port(port_id src_port) const noexcept;
+
+    // 验证映射有效性
+    bool validate() const;
+};
+```
+
+#### T021: 重构 L2Forwarder
+
+**目标**: 移除 MAC 学习/泛洪逻辑，改为简单的端口对转发。
+
+**需要删除的代码**:
+- `mac_table_` 成员变量
+- `learn_mac_addr()` 方法
+- `lookup_mac_addr()` 方法
+- `age_mac_entries()` 方法
+- `is_broadcast_mac()` / `is_multicast_mac()` 方法
+- 广播/多播/泛洪逻辑
+
+**简化后的转发逻辑**:
+```cpp
+uint16_t L2Forwarder::forward_packets(port_id rx_port, ForwardResult& result) noexcept {
+    // 1. 接收数据包
+    uint16_t nb_rx = rx_burst(rx_port, rx_buffer_, rx_buffer_size_);
+
+    // 2. 查找目标端口 (O(1))
+    port_id dst_port = port_pair_mapper_.get_dst_port(rx_port);
+
+    // 3. 可选 MAC 地址更新
+    if (mac_updating_) {
+        for (uint16_t i = 0; i < nb_rx; ++i) {
+            update_mac_addr(rx_buffer_[i], dst_port);
+        }
+    }
+
+    // 4. 发送到目标端口
+    uint16_t nb_tx = tx_burst(dst_port, rx_buffer_, nb_rx);
+
+    return nb_rx;
+}
+```
+
+#### T022: 引入 LcoreQueueConfig 抽象
+
+**目标**: 显式建模每个 lcore 负责哪些端口的 RX 队列。
+
+**参考原始代码**:
+```c
+// main.c:86-91
+struct lcore_queue_conf {
+    unsigned n_rx_port;
+    unsigned rx_port_list[MAX_RX_QUEUE_PER_LCORE];
+};
+struct lcore_queue_conf lcore_queue_conf[RTE_MAX_LCORE];
+
+// main.c:741-765 端口分配到 lcore
+while (rte_lcore_is_enabled(rx_lcore_id) == 0 ||
+       lcore_queue_conf[rx_lcore_id].n_rx_port == l2fwd_rx_queue_per_lcore) {
+    rx_lcore_id++;
+}
+qconf->rx_port_list[qconf->n_rx_port] = portid;
+qconf->n_rx_port++;
+```
+
+**实现要求**:
+```cpp
+struct LcoreQueueConfig {
+    std::vector<port_id> rx_port_list;
+
+    void add_port(port_id port);
+    uint16_t get_port_count() const;
+    port_id get_port(uint16_t index) const;
+};
+
+class LcoreQueueManager {
+public:
+    // 分配端口到 lcore（轮询方式）
+    void assign_ports_to_lcores(
+        const std::vector<port_id>& ports,
+        uint16_t queues_per_lcore);
+
+    // 查询
+    const LcoreQueueConfig& get_lcore_config(lcore_id id) const;
+    std::vector<lcore_id> get_active_lcores() const;
+};
+```
+
+#### T023: 简化 LcoreScheduler
+
+**目标**: 移除过度设计的任务抽象，回归简洁模型。
+
+**参考原始代码**:
+```c
+// main.c:301-306
+static int l2fwd_launch_one_lcore(__rte_unused void *dummy) {
+    l2fwd_main_loop();
+    return 0;
+}
+
+// main.c 中启动
+rte_eal_mp_remote_launch(l2fwd_launch_one_lcore, NULL, CALL_MAIN);
+
+// 等待完成
+RTE_LCORE_FOREACH_WORKER(lcore_id) {
+    rte_eal_wait_lcore(lcore_id);
+}
+```
+
+**简化后的接口**:
+```cpp
+class LcoreScheduler {
+public:
+    // 在所有 worker lcore 上启动函数
+    void launch_on_all_workers(int (*func)(void*), void* arg);
+
+    // 等待所有 lcore 完成
+    void wait_all();
+
+    // 查询
+    lcore_id get_main_lcore() const;
+    std::vector<lcore_id> get_worker_lcores() const;
+};
+```
+
+#### T024: 创建 L2fwdMainLoop 类
+
+**目标**: 封装原始 `l2fwd_main_loop()` 的核心逻辑。
+
+**参考原始代码**:
+```c
+// main.c:200-299
+static void l2fwd_main_loop(void) {
+    lcore_id = rte_lcore_id();
+    qconf = &lcore_queue_conf[lcore_id];
+
+    while (!force_quit) {
+        cur_tsc = rte_rdtsc();
+        diff_tsc = cur_tsc - prev_tsc;
+
+        // TX buffer 定时刷新 (~100us)
+        if (unlikely(diff_tsc > drain_tsc)) {
+            for (i = 0; i < qconf->n_rx_port; i++) {
+                portid = l2fwd_dst_ports[qconf->rx_port_list[i]];
+                rte_eth_tx_buffer_flush(portid, 0, tx_buffer[portid]);
+            }
+            // 主 lcore 打印统计
+            if (lcore_id == rte_get_main_lcore()) {
+                print_stats();
+            }
+            prev_tsc = cur_tsc;
+        }
+
+        // RX burst 并转发
+        for (i = 0; i < qconf->n_rx_port; i++) {
+            portid = qconf->rx_port_list[i];
+            nb_rx = rte_eth_rx_burst(portid, 0, pkts_burst, MAX_PKT_BURST);
+            for (j = 0; j < nb_rx; j++) {
+                l2fwd_simple_forward(pkts_burst[j], portid);
+            }
+        }
+    }
+}
+```
+
+**实现要求**:
+```cpp
+class L2fwdMainLoop {
+public:
+    L2fwdMainLoop(PortPairMapper& mapper, LcoreQueueConfig& qconf);
+
+    // 主循环（在 lcore 上运行）
+    void run() noexcept;
+
+    // 配置
+    void set_tx_drain_interval_us(uint32_t us);
+    void set_stats_printer(StatsPrinter* printer);
+
+private:
+    void flush_tx_buffers() noexcept;
+    void process_rx_ports() noexcept;
+};
+```
+
+### 重构后的模块依赖
+
+```
+重构后的模块结构:
+
+src/
+├── common/              # 公共类型（保持不变）
+├── cli/                 # 命令行解析（保持不变）
+├── config/              # 配置管理（保持不变）
+├── signal/              # 信号处理（保持不变）
+├── stats/               # 统计打印（保持不变）
+├── dpdk/                # DPDK 封装（保持不变）
+├── core/
+│   ├── port_manager.hpp       # 端口管理（保持）
+│   ├── mempool_manager.hpp    # 内存池管理（保持）
+│   ├── port_pair_mapper.hpp   # 新增: 端口对映射
+│   ├── lcore_queue_config.hpp # 新增: lcore 队列配置
+│   ├── lcore_scheduler.hpp    # 简化: 移除复杂任务抽象
+│   └── tx_buffer.hpp          # TX 缓冲（保持）
+└── forwarding/
+    ├── l2fwd_main_loop.hpp    # 新增: 主循环封装
+    ├── l2_forwarder.hpp       # 简化: 移除 MAC 学习
+    └── port_stats.hpp         # 端口统计（保持）
+```
+
+### 验证重构正确性
+
+重构完成后，必须验证：
+
+1. **功能等价性**: 与原始 l2fwd 行为一致
+2. **性能**: 与原始 l2fwd 性能相当（误差 < 10%）
+3. **代码简洁性**: 转发路径代码行数减少 50% 以上
+4. **测试通过**: 所有单元测试、集成测试、系统测试通过
