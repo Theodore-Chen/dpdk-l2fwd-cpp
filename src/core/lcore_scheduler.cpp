@@ -1,17 +1,36 @@
 #include <core/lcore_scheduler.hpp>
-#include <algorithm>
 
 
 namespace l2fwd {
 namespace core {
 
 
-void LcoreScheduler::launch_on_workers(int (*func)(void*), void* arg) {
+// ============================================================================
+// 错误消息实现
+// ============================================================================
+
+const char* get_error_message(LcoreScheduleError error) {
+    switch (error) {
+        case LcoreScheduleError::launch_failed:
+            return "Failed to launch workers: rte_eal_mp_remote_launch returned non-zero";
+        default:
+            return "Unknown lcore schedule error";
+    }
+}
+
+
+// ============================================================================
+// LcoreScheduler 实现
+// ============================================================================
+
+common::result<void, LcoreScheduleError> LcoreScheduler::launch_on_workers(
+    int (*func)(void*), void* arg) {
     int ret = rte_eal_mp_remote_launch(func, arg, SKIP_MAIN);
     if (ret != 0) {
-        throw std::runtime_error("Failed to launch workers: rte_eal_mp_remote_launch returned " +
-                                 std::to_string(ret));
+        return common::err<void, LcoreScheduleError>(
+            LcoreScheduleError::launch_failed);
     }
+    return common::ok<LcoreScheduleError>();
 }
 
 

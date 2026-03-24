@@ -199,7 +199,7 @@ private:
     /// @brief 解析十六进制字符串为整数
     /// @param hex_str 十六进制字符串
     /// @return 解析后的整数
-    uint64_t parse_hex(const std::string& hex_str) const;
+    uint64_t parse_hex(const std::string& hex_str) const noexcept;
 };
 
 

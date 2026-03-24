@@ -2,9 +2,9 @@
 #define L2FWD_CORE_LCORE_SCHEDULER_HPP
 
 
+#include <common/result.hpp>
 #include <common/types.hpp>
 #include <vector>
-#include <stdexcept>
 
 
 // DPDK lcore 头文件
@@ -15,6 +15,19 @@ extern "C" {
 
 namespace l2fwd {
 namespace core {
+
+
+/// @brief lcore 调度错误类型
+enum class LcoreScheduleError {
+    /// @brief worker 启动失败
+    launch_failed
+};
+
+
+/// @brief 获取 lcore 调度错误消息
+/// @param error 错误类型
+/// @return 错误消息字符串
+const char* get_error_message(LcoreScheduleError error);
 
 
 /// @brief lcore 调度器类
@@ -38,7 +51,8 @@ public:
     /// @brief 在所有 worker lcore 上启动任务
     /// @param func 任务函数指针，签名：int func(void* arg)
     /// @param arg 传递给任务函数的参数
-    void launch_on_workers(int (*func)(void*), void* arg);
+    /// @return 成功返回 ok()，失败返回 LcoreScheduleError
+    common::result<void, LcoreScheduleError> launch_on_workers(int (*func)(void*), void* arg);
 
     /// @brief 等待所有 worker lcore 完成
     /// @return 完成的 lcore 数量

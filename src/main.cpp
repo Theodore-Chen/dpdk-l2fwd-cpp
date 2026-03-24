@@ -171,33 +171,17 @@ struct ForwardTaskContext {
 
 
 // ============================================================================
-// LcoreScheduler 错误类型
+// 转发任务启动辅助函数
 // ============================================================================
 
-/// @brief lcore 调度错误
-struct LcoreScheduleError {
-    std::string message;
-    explicit LcoreScheduleError(std::string msg) : message(std::move(msg)) {}
-};
-
-
-// ============================================================================
-// 转发任务启动包装函数
-// ============================================================================
-
-/// @brief 安全启动转发任务（不抛出异常）
+/// @brief 启动转发任务
 /// @param scheduler 调度器引用
 /// @param func 任务函数
 /// @param arg 任务参数
 /// @return 成功返回 ok()，失败返回 LcoreScheduleError
-l2fwd::common::result<void, LcoreScheduleError> safe_launch_on_workers(
+l2fwd::common::result<void, l2fwd::core::LcoreScheduleError> launch_forward_task(
     l2fwd::core::LcoreScheduler& scheduler, int (*func)(void*), void* arg) {
-    try {
-        scheduler.launch_on_workers(func, arg);
-        return l2fwd::common::ok<LcoreScheduleError>();
-    } catch (const std::exception& e) {
-        return l2fwd::common::err<void>(LcoreScheduleError(e.what()));
-    }
+    return scheduler.launch_on_workers(func, arg);
 }
 
 
@@ -430,10 +414,11 @@ int main(int argc, char* argv[]) {
     ForwardTaskContext forward_ctx;
     forward_ctx.main_loop = &main_loop;
 
-    auto launch_result = safe_launch_on_workers(scheduler, forward_task_func, &forward_ctx);
+    auto launch_result = launch_forward_task(scheduler, forward_task_func, &forward_ctx);
     if (launch_result.is_err()) {
-        const LcoreScheduleError& error = launch_result.unwrap_err();
-        L2FWD_LOG_ERROR("转发任务启动失败: %s", error.message.c_str());
+        const l2fwd::core::LcoreScheduleError& error = launch_result.unwrap_err();
+        L2FWD_LOG_ERROR("转发任务启动失败: %s",
+                       l2fwd::core::get_error_message(error));
         return EXIT_CODE_OTHER_ERROR;
     }
     L2FWD_LOG_INFO("转发任务已启动");

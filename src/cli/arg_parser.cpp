@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <charconv>
 
 #include "common/constants.hpp"
 #include "common/result.hpp"
@@ -231,19 +232,21 @@ common::result<void, ArgParseError> ArgParser::parse_app_args(
                                  "参数 -q 需要队列数量值");
             }
             const std::string& nq_str = args[++i];
-            try {
-                int nq = std::stoi(nq_str);
-                if (nq <= 0 || nq > static_cast<int>(common::MAX_RX_QUEUES)) {
-                    return make_error(ArgParseErrorCode::invalid_queues_range,
-                                     "队列数量必须在 1 到 " +
-                                     std::to_string(common::MAX_RX_QUEUES) + " 之间");
-                }
-                config.n_queues = static_cast<uint16_t>(nq);
-            } catch (const std::exception& e) {
-                (void)e; // 抑制未使用警告
+            // 使用 std::from_chars 解析整数（不抛出异常）
+            int nq = 0;
+            const char* const nq_begin = nq_str.data();
+            const char* const nq_end = nq_begin + nq_str.size();
+            auto nq_result = std::from_chars(nq_begin, nq_end, nq);
+            if (nq_result.ec != std::errc() || nq_result.ptr != nq_end) {
                 return make_error(ArgParseErrorCode::invalid_queues_format,
                                  "无效的队列数量: " + nq_str);
             }
+            if (nq <= 0 || nq > static_cast<int>(common::MAX_RX_QUEUES)) {
+                return make_error(ArgParseErrorCode::invalid_queues_range,
+                                 "队列数量必须在 1 到 " +
+                                 std::to_string(common::MAX_RX_QUEUES) + " 之间");
+            }
+            config.n_queues = static_cast<uint16_t>(nq);
             continue;
         }
 
@@ -254,18 +257,20 @@ common::result<void, ArgParseError> ArgParser::parse_app_args(
                                  "参数 -T 需要统计周期值");
             }
             const std::string& period_str = args[++i];
-            try {
-                int period = std::stoi(period_str);
-                if (period <= 0) {
-                    return make_error(ArgParseErrorCode::invalid_stats_period,
-                                     "统计周期必须大于 0");
-                }
-                config.stats_period = static_cast<uint32_t>(period);
-            } catch (const std::exception& e) {
-                (void)e; // 抑制未使用警告
+            // 使用 std::from_chars 解析整数（不抛出异常）
+            int period = 0;
+            const char* const period_begin = period_str.data();
+            const char* const period_end = period_begin + period_str.size();
+            auto period_result = std::from_chars(period_begin, period_end, period);
+            if (period_result.ec != std::errc() || period_result.ptr != period_end) {
                 return make_error(ArgParseErrorCode::invalid_stats_period_format,
                                  "无效的统计周期: " + period_str);
             }
+            if (period <= 0) {
+                return make_error(ArgParseErrorCode::invalid_stats_period,
+                                 "统计周期必须大于 0");
+            }
+            config.stats_period = static_cast<uint32_t>(period);
             continue;
         }
 
@@ -325,17 +330,13 @@ bool ArgParser::validate_portmask(const std::string& mask) const {
         }
     }
 
-    // 检查数值是否在合理范围内
-    try {
-        uint64_t value = parse_hex(mask);
-        if (value == 0) {
-            return false; // 至少需要启用一个端口
-        }
-        // 检查是否超出最大端口数
-        if (value > (1ULL << common::MAX_PORTS) - 1) {
-            return false;
-        }
-    } catch (...) {
+    // 检查数值是否在合理范围内（使用 parse_hex）
+    uint64_t value = parse_hex(mask);
+    if (value == 0) {
+        return false; // 至少需要启用一个端口
+    }
+    // 检查是否超出最大端口数
+    if (value > (1ULL << common::MAX_PORTS) - 1) {
         return false;
     }
 
@@ -353,7 +354,7 @@ bool ArgParser::validate_stats_period(uint32_t period) const {
 }
 
 
-uint64_t ArgParser::parse_hex(const std::string& hex_str) const {
+uint64_t ArgParser::parse_hex(const std::string& hex_str) const noexcept {
     uint64_t result = 0;
     size_t start = 0;
 
