@@ -840,10 +840,258 @@
         "tests/system/test_l2fwd_system.cpp"
       ],
       "status": "completed"
+    },
+    {
+      "id": "T036",
+      "name": "删除冗余的 L2Forwarder 类",
+      "phase": 7,
+      "description": "main.cpp 使用 L2fwdMainLoop，L2Forwarder 类完全未使用。删除 src/forwarding/l2_forwarder.hpp 和 l2_forwarder.cpp，更新 CMakeLists.txt。",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "删除 src/forwarding/l2_forwarder.hpp",
+        "删除 src/forwarding/l2_forwarder.cpp",
+        "删除 tests/unit/forwarding/test_l2_forwarder.cpp",
+        "更新 CMakeLists.txt",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 852,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": [
+        "src/forwarding/l2_forwarder.hpp",
+        "src/forwarding/l2_forwarder.cpp",
+        "tests/unit/forwarding/test_l2_forwarder.cpp",
+        "CMakeLists.txt"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T037",
+      "name": "修复 main.cpp 冗余配置",
+      "phase": 7,
+      "description": "删除 main.cpp 中未使用的 PortPairMapper 和 AppContext 类实例，统一使用 SimplePortPairMapper，简化初始化流程。",
+      "dependencies": ["T036"],
+      "acceptance_criteria": [
+        "删除未使用的 port_mapper 变量",
+        "删除未使用的 app_ctx 变量（或简化为内联配置）",
+        "简化初始化流程",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 30,
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": [
+        "src/main.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T038",
+      "name": "合并 ethdev 和 port_manager",
+      "phase": 7,
+      "description": "将 dpdk/ethdev 的功能内联到 core/port_manager，删除独立的 ethdev 模块。原始 l2fwd 没有这种分层，这是过度设计。",
+      "dependencies": ["T037"],
+      "acceptance_criteria": [
+        "ethdev 功能合并到 port_manager",
+        "删除 src/dpdk/ethdev.hpp 和 ethdev.cpp",
+        "更新所有引用",
+        "port_manager 行数 < 800",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 300,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": [
+        "src/dpdk/ethdev.hpp",
+        "src/dpdk/ethdev.cpp",
+        "src/core/port_manager.hpp",
+        "src/core/port_manager.cpp",
+        "CMakeLists.txt"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T039",
+      "name": "合并 mempool 和 mempool_manager",
+      "phase": 7,
+      "description": "将 dpdk/mempool 的功能内联到 core/mempool_manager，删除独立的 mempool 模块。简化内存池管理逻辑。",
+      "dependencies": ["T037"],
+      "acceptance_criteria": [
+        "mempool 功能合并到 mempool_manager",
+        "删除 src/dpdk/mempool.hpp 和 mempool.cpp",
+        "更新所有引用",
+        "mempool_manager 行数 < 600",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 200,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 3,
+      "files": [
+        "src/dpdk/mempool.hpp",
+        "src/dpdk/mempool.cpp",
+        "src/core/mempool_manager.hpp",
+        "src/core/mempool_manager.cpp",
+        "CMakeLists.txt"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T040",
+      "name": "简化异常类",
+      "phase": 7,
+      "description": "当前每个模块定义 3-5 个异常类（总计 40+ 个），简化为每模块 1-2 个通用异常类。",
+      "dependencies": ["T038", "T039"],
+      "acceptance_criteria": [
+        "port_manager 保留 PortException",
+        "mempool_manager 保留 MempoolException",
+        "l2fwd_main_loop 保留 L2fwdException",
+        "删除细分异常类",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 150,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 2,
+      "files": [
+        "src/core/port_manager.hpp",
+        "src/core/mempool_manager.hpp",
+        "src/forwarding/l2fwd_main_loop.hpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T041",
+      "name": "简化日志模块",
+      "phase": 7,
+      "description": "用简单的宏替代 Logger 类（142 行），减少代码量。日志功能保留但实现简化。",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "删除 Logger 类",
+        "使用简单宏实现日志功能",
+        "日志 API 保持兼容",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 100,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": [
+        "src/common/logger.hpp",
+        "src/common/logger.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T042",
+      "name": "删除 app_context 模块",
+      "phase": 7,
+      "description": "AppContext 类功能过于简单（~130 行），可以内联到 main.cpp 作为局部变量或简单结构体。",
+      "dependencies": ["T037"],
+      "acceptance_criteria": [
+        "删除 src/app/app_context.hpp 和 app_context.cpp",
+        "main.cpp 使用简单的局部配置",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 129,
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": [
+        "src/app/app_context.hpp",
+        "src/app/app_context.cpp",
+        "src/main.cpp",
+        "CMakeLists.txt"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T043",
+      "name": "合并 port_stats 到 l2fwd_main_loop",
+      "phase": 7,
+      "description": "将 port_stats.hpp 的统计数据结构内联到 l2fwd_main_loop，简化统计管理。",
+      "dependencies": ["T036"],
+      "acceptance_criteria": [
+        "port_stats 数据结构合并到 l2fwd_main_loop",
+        "删除 src/forwarding/port_stats.hpp 和 port_stats.cpp",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 200,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": [
+        "src/forwarding/port_stats.hpp",
+        "src/forwarding/port_stats.cpp",
+        "src/forwarding/l2fwd_main_loop.hpp",
+        "src/forwarding/l2fwd_main_loop.cpp",
+        "CMakeLists.txt"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T044",
+      "name": "验证 Phase 7 重构",
+      "phase": 7,
+      "description": "验证架构重构后的功能正确性，确保代码量减少到目标值。",
+      "dependencies": ["T036", "T037", "T038", "T039", "T040", "T041", "T042", "T043"],
+      "acceptance_criteria": [
+        "所有单元/集成/系统测试通过",
+        "源代码行数 < 4000 行",
+        "目录数减少到 5 个",
+        "模块数减少到 12 个",
+        "功能与原始 l2fwd 一致"
+      ],
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "完整系统测试套件"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 2,
+      "files": [
+        "tests/system/test_l2fwd_system.cpp"
+      ],
+      "status": "pending"
     }
   ],
   "task_summary": {
-    "total_tasks": 29,
+    "total_tasks": 38,
     "phase_distribution": {
       "0": 4,
       "1": 4,
@@ -851,15 +1099,16 @@
       "3": 4,
       "4": 2,
       "5": 3,
-      "6": 9
+      "6": 9,
+      "7": 9
     },
-    "estimated_total_hours": 105,
-    "phase6_parallel_groups": {
-      "group1_independent": ["T027", "T028", "T029", "T031", "T032"],
-      "group2_depends_group1": ["T030"],
-      "group3_depends_all": ["T033"],
-      "group4_cleanup": ["T034"],
-      "group5_verification": ["T035"]
+    "estimated_total_hours": 120,
+    "phase7_parallel_groups": {
+      "group1_independent": ["T036", "T041", "T042", "T043"],
+      "group2_depends_group1": ["T037"],
+      "group3_merge": ["T038", "T039"],
+      "group4_depends_merge": ["T040"],
+      "group5_verification": ["T044"]
     }
   }
 }
