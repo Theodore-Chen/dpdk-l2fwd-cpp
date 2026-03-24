@@ -12,14 +12,12 @@
 
 #include "cli/arg_parser.hpp"
 #include "common/logger.hpp"
-#include "config/runtime_config.hpp"
 #include "core/lcore_scheduler.hpp"
 #include "core/mempool_manager.hpp"
 #include "core/port_manager.hpp"
 #include "dpdk/eal_init.hpp"
 #include "forwarding/l2_forwarder.hpp"
 #include "signal/signal_handler.hpp"
-#include "stats/stats_printer.hpp"
 
 
 namespace {
@@ -204,44 +202,6 @@ bool test_mempool_manager() {
 
 
 // ============================================================================
-// 测试用例：运行时配置测试
-// ============================================================================
-
-bool test_runtime_config() {
-    print_test_header("运行时配置测试");
-
-    try {
-        l2fwd::config::RuntimeConfig config;
-
-        config.set_port_mask(0x3);
-        config.set_queue_count(2);
-        config.set_stats_period(5);
-        config.set_mac_updating(true);
-
-        config.validate_or_throw();
-
-        if (config.get_port_mask() != 0x3 ||
-            config.get_queue_count() != 2 ||
-            config.get_stats_period() != 5 ||
-            !config.get_mac_updating()) {
-            std::cout << "错误: 配置值不匹配\n";
-            return false;
-        }
-
-        std::cout << "运行时配置: ✓\n";
-
-        print_test_result("运行时配置测试", true);
-        return true;
-
-    } catch (const std::exception& e) {
-        std::cout << "异常: " << e.what() << "\n";
-        print_test_result("运行时配置测试", false);
-        return false;
-    }
-}
-
-
-// ============================================================================
 // 测试用例：信号处理测试
 // ============================================================================
 
@@ -277,11 +237,7 @@ bool test_lcore_scheduler() {
     print_test_header("Lcore 调度器测试");
 
     try {
-        l2fwd::core::LcoreSchedulerConfig config;
-        config.reserve_main_lcore = true;
-        config.enable_affinity = false;  // 测试环境禁用亲和性
-
-        l2fwd::core::LcoreScheduler scheduler(config);
+        l2fwd::core::LcoreScheduler scheduler;
 
         std::vector<l2fwd::common::lcore_id> workers =
             scheduler.get_worker_lcores();
@@ -347,7 +303,6 @@ int run_all_tests() {
         {"EAL 初始化", test_eal_initialization},
         {"参数解析", test_argument_parsing},
         {"内存池管理", test_mempool_manager},
-        {"运行时配置", test_runtime_config},
         {"信号处理", test_signal_handler},
         {"Lcore 调度器", test_lcore_scheduler}
     };

@@ -607,6 +607,7 @@
         "单元测试覆盖所有场景"
       ],
       "target_lines": 80,
+      "actual_lines": 802,
       "test_requirements": {
         "unit": "端口对映射逻辑测试",
         "integration": "与转发模块集成测试",
@@ -619,7 +620,7 @@
         "src/core/port_pair_mapper.cpp",
         "tests/unit/core/test_port_pair_mapper.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T028",
@@ -646,7 +647,7 @@
         "src/core/lcore_queue_conf.cpp",
         "tests/unit/core/test_lcore_queue_conf.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T029",
@@ -674,7 +675,7 @@
         "src/forwarding/l2fwd_main_loop.cpp",
         "tests/unit/forwarding/test_l2fwd_main_loop.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T030",
@@ -704,7 +705,7 @@
         "src/forwarding/l2_forwarder.cpp",
         "tests/unit/forwarding/test_l2_forwarder.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T031",
@@ -732,7 +733,7 @@
         "src/core/lcore_scheduler.cpp",
         "tests/unit/core/test_lcore_scheduler.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T032",
@@ -756,7 +757,7 @@
       "files": [
         "src/app/app_context.hpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T033",
@@ -783,7 +784,7 @@
       "files": [
         "src/main.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T034",
@@ -838,7 +839,7 @@
       "files": [
         "tests/system/test_l2fwd_system.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     }
   ],
   "task_summary": {

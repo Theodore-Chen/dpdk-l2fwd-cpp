@@ -1,10 +1,11 @@
+/* SPDX-License-Identifier: BSD-3-Clause
+ * Copyright (c) 2026 DPDK l2fwd C++ Refactor Project
+ */
+
 #include "forwarding/l2_forwarder.hpp"
 
-#include <ctime>
 #include <cstring>
 
-#include <rte_cycles.h>
-#include <rte_errno.h>
 #include <rte_ethdev.h>
 
 
@@ -17,11 +18,11 @@ namespace forwarding {
 // ============================================================================
 
 L2Forwarder::L2Forwarder(core::PortManager& port_manager,
+                         core::PortPairMapper& port_mapper,
                          const L2ForwarderConfig& config)
     : port_manager_(port_manager),
+      port_mapper_(port_mapper),
       config_(),
-      mac_table_(),
-      mac_table_count_(0),
       forwarding_ports_(),
       forwarding_port_count_(0),
       port_stats_(),
@@ -35,11 +36,6 @@ L2Forwarder::L2Forwarder(core::PortManager& port_manager,
 
     // 保存配置
     config_ = config;
-
-    // 初始化 MAC 表
-    for (uint32_t i = 0; i < MAC_TABLE_SIZE; ++i) {
-        mac_table_[i].valid = false;
-    }
 
     // 初始化端口列表
     for (uint16_t i = 0; i < common::MAX_PORTS; ++i) {
@@ -102,117 +98,74 @@ uint16_t L2Forwarder::forward_packets(common::port_id rx_port_id,
         return 0;
     }
 
-    // 按目的端口分组数据包
-    // 为每个端口分配临时数组
-    struct rte_mbuf* temp_buffers[common::MAX_PORTS][32];
-    uint16_t tx_counts[common::MAX_PORTS];
+    // 查找目标端口
+    common::port_id dst_port_id = port_mapper_.get_dst_port(rx_port_id);
 
-    for (uint16_t i = 0; i < common::MAX_PORTS; ++i) {
-        tx_counts[i] = 0;
-        for (uint16_t j = 0; j < 32; ++j) {
-            temp_buffers[i][j] = nullptr;
+    // 如果没有配置目标端口，丢弃所有包
+    if (dst_port_id == common::INVALID_PORT_ID) {
+        for (uint16_t i = 0; i < nb_rx; ++i) {
+            rte_pktmbuf_free(rx_buffer_[i]);
         }
+        result.dropped_count = nb_rx;
+        return nb_rx;
     }
 
-    // 处理每个接收的数据包
-    for (uint16_t i = 0; i < nb_rx; ++i) {
-        struct rte_mbuf* pkt = rx_buffer_[i];
-        if (pkt == nullptr) {
-            continue;
+    // 目标端口与源端口相同，丢弃所有包
+    if (dst_port_id == rx_port_id) {
+        for (uint16_t i = 0; i < nb_rx; ++i) {
+            rte_pktmbuf_free(rx_buffer_[i]);
         }
+        result.dropped_count = nb_rx;
+        return nb_rx;
+    }
 
-        // 提取 MAC 地址
-        dpdk::MacAddr src_mac = extract_src_mac(pkt);
-        dpdk::MacAddr dst_mac = extract_dst_mac(pkt);
+    // 可选：更新 MAC 地址
+    if (config_.mac_update) {
+        // 获取源端口和目标端口的 MAC 地址
+        dpdk::Ethdev* rx_ethdev = port_manager_.get_ethdev(rx_port_id);
+        dpdk::Ethdev* tx_ethdev = port_manager_.get_ethdev(dst_port_id);
 
-        // 学习源 MAC 地址
-        if (config_.mac_learning_enabled) {
-            if (learn_mac_addr(src_mac, rx_port_id)) {
-                ++result.learned_count;
-            }
-        }
+        if (rx_ethdev != nullptr && tx_ethdev != nullptr) {
+            dpdk::MacAddr rx_mac = rx_ethdev->get_mac_addr();
+            dpdk::MacAddr tx_mac = tx_ethdev->get_mac_addr();
 
-        // 查找目的端口
-        common::port_id dst_port = common::INVALID_PORT_ID;
+            // 更新每个包的 MAC 地址
+            for (uint16_t i = 0; i < nb_rx; ++i) {
+                struct rte_mbuf* pkt = rx_buffer_[i];
+                if (pkt != nullptr) {
+                    struct rte_ether_hdr* eth_hdr =
+                        rte_pktmbuf_mtod(pkt, struct rte_ether_hdr*);
+                    if (eth_hdr != nullptr) {
+                        // 更新源 MAC 为接收端口 MAC
+                        // 更新目标 MAC 为发送端口 MAC
+                        struct rte_ether_addr src_addr;
+                        struct rte_ether_addr dst_addr;
+                        rte_eth_random_addr(src_addr.addr_bytes);  // 占位
+                        rte_eth_random_addr(dst_addr.addr_bytes);  // 占位
 
-        if (is_broadcast_mac(dst_mac)) {
-            // 广播：发送到所有其他端口
-            for (uint16_t j = 0; j < forwarding_port_count_; ++j) {
-                common::port_id port_id = forwarding_ports_[j];
-                if (port_id != rx_port_id && tx_counts[port_id] < 32) {
-                    temp_buffers[port_id][tx_counts[port_id]] = pkt;
-                    ++tx_counts[port_id];
+                        for (std::size_t j = 0; j < 6; ++j) {
+                            src_addr.addr_bytes[j] = rx_mac[j];
+                            dst_addr.addr_bytes[j] = tx_mac[j];
+                        }
+
+                        rte_ether_addr_copy(&src_addr, &eth_hdr->src_addr);
+                        rte_ether_addr_copy(&dst_addr, &eth_hdr->dst_addr);
+                    }
                 }
-            }
-            // 增加包引用计数
-            for (uint16_t j = 0; j < forwarding_port_count_; ++j) {
-                if (forwarding_ports_[j] != rx_port_id) {
-                    rte_mbuf_refcnt_update(pkt, 1);
-                }
-            }
-            continue;
-        } else if (is_multicast_mac(dst_mac)) {
-            // 多播：发送到所有其他端口
-            for (uint16_t j = 0; j < forwarding_port_count_; ++j) {
-                common::port_id port_id = forwarding_ports_[j];
-                if (port_id != rx_port_id && tx_counts[port_id] < 32) {
-                    temp_buffers[port_id][tx_counts[port_id]] = pkt;
-                    ++tx_counts[port_id];
-                }
-            }
-            continue;
-        } else {
-            // 单播：查找 MAC 表
-            dst_port = lookup_mac_addr(dst_mac);
-        }
-
-        // 处理查找结果
-        if (dst_port == common::INVALID_PORT_ID) {
-            // 未知单播：泛洪到所有其他端口
-            for (uint16_t j = 0; j < forwarding_port_count_; ++j) {
-                common::port_id port_id = forwarding_ports_[j];
-                if (port_id != rx_port_id && tx_counts[port_id] < 32) {
-                    temp_buffers[port_id][tx_counts[port_id]] = pkt;
-                    ++tx_counts[port_id];
-                }
-            }
-        } else if (dst_port == rx_port_id) {
-            // 目的端口与源端口相同，丢弃
-            rte_pktmbuf_free(pkt);
-            ++result.dropped_count;
-        } else {
-            // 正常转发
-            if (tx_counts[dst_port] < 32) {
-                temp_buffers[dst_port][tx_counts[dst_port]] = pkt;
-                ++tx_counts[dst_port];
-            } else {
-                // 发送队列已满，丢弃
-                rte_pktmbuf_free(pkt);
-                ++result.dropped_count;
             }
         }
     }
 
-    // 发送数据包到各个端口
-    for (uint16_t i = 0; i < forwarding_port_count_; ++i) {
-        common::port_id port_id = forwarding_ports_[i];
-        if (port_id == rx_port_id) {
-            continue;
-        }
+    // 发送数据包
+    uint16_t nb_tx = tx_burst(dst_port_id, rx_buffer_, nb_rx);
+    result.tx_count = nb_tx;
 
-        if (tx_counts[port_id] > 0) {
-            uint16_t nb_tx = tx_burst(port_id, temp_buffers[port_id],
-                                      tx_counts[port_id]);
-            result.tx_count += nb_tx;
-
-            // 释放未发送的数据包
-            if (nb_tx < tx_counts[port_id]) {
-                for (uint16_t j = nb_tx; j < tx_counts[port_id]; ++j) {
-                    rte_pktmbuf_free(temp_buffers[port_id][j]);
-                }
-                result.dropped_count += (tx_counts[port_id] - nb_tx);
-            }
+    // 释放未发送的数据包
+    if (nb_tx < nb_rx) {
+        for (uint16_t i = nb_tx; i < nb_rx; ++i) {
+            rte_pktmbuf_free(rx_buffer_[i]);
         }
+        result.dropped_count = (nb_rx - nb_tx);
     }
 
     // 刷新 TX 缓冲区
@@ -289,106 +242,6 @@ uint16_t L2Forwarder::tx_burst(common::port_id port_id,
 }
 
 
-bool L2Forwarder::learn_mac_addr(const dpdk::MacAddr& mac_addr,
-                                  common::port_id port_id) noexcept {
-    // 忽略零地址和广播地址
-    if (mac_addr.is_zero() || is_broadcast_mac(mac_addr)) {
-        return false;
-    }
-
-    // 查找或创建条目
-    uint32_t index = get_mac_table_index(mac_addr);
-    MacTableEntry& entry = mac_table_[index];
-
-    // 检查是否需要更新
-    if (!entry.valid || entry.mac_addr != mac_addr ||
-        entry.port_id != port_id) {
-        entry.mac_addr = mac_addr;
-        entry.port_id = port_id;
-        entry.last_seen = get_current_seconds();
-        entry.valid = true;
-        return true;
-    }
-
-    // 更新时间戳
-    entry.last_seen = get_current_seconds();
-    return false;
-}
-
-
-common::port_id L2Forwarder::lookup_mac_addr(const dpdk::MacAddr& mac_addr) noexcept {
-    // 处理特殊地址
-    if (mac_addr.is_zero() || is_broadcast_mac(mac_addr)) {
-        return common::INVALID_PORT_ID;
-    }
-
-    // 查找 MAC 表
-    uint32_t index = get_mac_table_index(mac_addr);
-    const MacTableEntry& entry = mac_table_[index];
-
-    if (entry.valid && entry.mac_addr == mac_addr) {
-        // 检查是否过期
-        if (config_.mac_aging_enabled && is_mac_entry_expired(entry)) {
-            return common::INVALID_PORT_ID;
-        }
-        return entry.port_id;
-    }
-
-    return common::INVALID_PORT_ID;
-}
-
-
-// ============================================================================
-// MAC 表操作
-// ============================================================================
-
-uint32_t L2Forwarder::age_mac_entries() {
-    if (!config_.mac_aging_enabled) {
-        return 0;
-    }
-
-    uint32_t aged_count = 0;
-    uint32_t current_time = get_current_seconds();
-
-    for (uint32_t i = 0; i < MAC_TABLE_SIZE; ++i) {
-        MacTableEntry& entry = mac_table_[i];
-        if (entry.valid) {
-            uint32_t elapsed = current_time - entry.last_seen;
-            if (elapsed >= config_.mac_aging_time) {
-                entry.valid = false;
-                ++aged_count;
-            }
-        }
-    }
-
-    return aged_count;
-}
-
-
-void L2Forwarder::clear_mac_table() {
-    for (uint32_t i = 0; i < MAC_TABLE_SIZE; ++i) {
-        mac_table_[i].valid = false;
-    }
-    mac_table_count_ = 0;
-}
-
-
-uint32_t L2Forwarder::get_mac_table_size() const {
-    uint32_t count = 0;
-    for (uint32_t i = 0; i < MAC_TABLE_SIZE; ++i) {
-        if (mac_table_[i].valid) {
-            ++count;
-        }
-    }
-    return count;
-}
-
-
-uint32_t L2Forwarder::get_mac_table_capacity() const {
-    return MAC_TABLE_SIZE;
-}
-
-
 // ============================================================================
 // 端口管理
 // ============================================================================
@@ -443,11 +296,16 @@ void L2Forwarder::remove_port(common::port_id port_id) {
     }
 
     if (found) {
-        // 清理该端口的 MAC 表条目
-        for (uint32_t i = 0; i < MAC_TABLE_SIZE; ++i) {
-            if (mac_table_[i].valid && mac_table_[i].port_id == port_id) {
-                mac_table_[i].valid = false;
-            }
+        // 释放统计信息
+        if (port_stats_[port_id] != nullptr) {
+            delete port_stats_[port_id];
+            port_stats_[port_id] = nullptr;
+        }
+
+        // 释放 TX 缓冲区
+        if (tx_buffers_[port_id] != nullptr) {
+            delete tx_buffers_[port_id];
+            tx_buffers_[port_id] = nullptr;
         }
     }
 }
@@ -549,33 +407,13 @@ void L2Forwarder::set_rx_burst_size(uint16_t size) {
 }
 
 
-uint32_t L2Forwarder::get_mac_aging_time() const {
-    return config_.mac_aging_time;
+bool L2Forwarder::is_mac_update_enabled() const {
+    return config_.mac_update;
 }
 
 
-void L2Forwarder::set_mac_aging_time(uint32_t seconds) {
-    config_.mac_aging_time = seconds;
-}
-
-
-bool L2Forwarder::is_mac_learning_enabled() const {
-    return config_.mac_learning_enabled;
-}
-
-
-void L2Forwarder::set_mac_learning_enabled(bool enabled) {
-    config_.mac_learning_enabled = enabled;
-}
-
-
-bool L2Forwarder::is_mac_aging_enabled() const {
-    return config_.mac_aging_enabled;
-}
-
-
-void L2Forwarder::set_mac_aging_enabled(bool enabled) {
-    config_.mac_aging_enabled = enabled;
+void L2Forwarder::set_mac_update_enabled(bool enabled) {
+    config_.mac_update = enabled;
 }
 
 
@@ -583,31 +421,9 @@ void L2Forwarder::set_mac_aging_enabled(bool enabled) {
 // 静态工具函数
 // ============================================================================
 
-bool L2Forwarder::is_broadcast_mac(const dpdk::MacAddr& mac_addr) {
-    // 广播地址：FF:FF:FF:FF:FF:FF
-    for (std::size_t i = 0; i < 6; ++i) {
-        if (mac_addr[i] != 0xFF) {
-            return false;
-        }
-    }
-    return true;
-}
-
-
-bool L2Forwarder::is_multicast_mac(const dpdk::MacAddr& mac_addr) {
-    // 多播地址：第一字节最低位为 1
-    return (mac_addr[0] & MULTICAST_MAC_MASK) != 0;
-}
-
-
 bool L2Forwarder::validate_config(const L2ForwarderConfig& config) {
     // 检查 RX burst 大小
     if (config.rx_burst_size == 0 || config.rx_burst_size > MAX_RX_BURST_SIZE) {
-        return false;
-    }
-
-    // 检查 MAC 老化时间
-    if (config.mac_aging_time == 0 || config.mac_aging_time > 86400) {
         return false;
     }
 
@@ -618,38 +434,6 @@ bool L2Forwarder::validate_config(const L2ForwarderConfig& config) {
 // ============================================================================
 // 内部辅助方法
 // ============================================================================
-
-uint32_t L2Forwarder::get_mac_table_index(const dpdk::MacAddr& mac_addr) const {
-    // 使用简单的哈希函数
-    uint32_t hash = 0;
-    for (std::size_t i = 0; i < 6; ++i) {
-        hash = (hash << 4) + mac_addr[i];
-        hash ^= (hash >> 24);
-    }
-    return hash % MAC_TABLE_SIZE;
-}
-
-
-bool L2Forwarder::is_mac_entry_expired(const MacTableEntry& entry) const {
-    if (!entry.valid) {
-        return true;
-    }
-
-    uint32_t current_time = get_current_seconds();
-    if (current_time < entry.last_seen) {
-        // 时间回滚，认为已过期
-        return true;
-    }
-
-    uint32_t elapsed = current_time - entry.last_seen;
-    return elapsed >= config_.mac_aging_time;
-}
-
-
-uint32_t L2Forwarder::get_current_seconds() const {
-    return static_cast<uint32_t>(std::time(nullptr));
-}
-
 
 bool L2Forwarder::is_valid_port_id(common::port_id port_id) const {
     return port_id < common::MAX_PORTS && has_port(port_id);
@@ -680,31 +464,24 @@ void L2Forwarder::flush_all_tx_buffers() noexcept {
 }
 
 
-dpdk::MacAddr L2Forwarder::extract_src_mac(struct rte_mbuf* pkt) const noexcept {
+void L2Forwarder::update_mac_addresses(struct rte_mbuf* pkt,
+                                       const struct rte_ether_addr& old_src,
+                                       const struct rte_ether_addr& new_src,
+                                       const struct rte_ether_addr& new_dst) const noexcept {
+    (void)old_src;  // 保留参数以备将来使用
+
     if (pkt == nullptr) {
-        return dpdk::MacAddr();
+        return;
     }
 
     struct rte_ether_hdr* eth_hdr = rte_pktmbuf_mtod(pkt, struct rte_ether_hdr*);
     if (eth_hdr == nullptr) {
-        return dpdk::MacAddr();
+        return;
     }
 
-    return dpdk::MacAddr(eth_hdr->src_addr);
-}
-
-
-dpdk::MacAddr L2Forwarder::extract_dst_mac(struct rte_mbuf* pkt) const noexcept {
-    if (pkt == nullptr) {
-        return dpdk::MacAddr();
-    }
-
-    struct rte_ether_hdr* eth_hdr = rte_pktmbuf_mtod(pkt, struct rte_ether_hdr*);
-    if (eth_hdr == nullptr) {
-        return dpdk::MacAddr();
-    }
-
-    return dpdk::MacAddr(eth_hdr->dst_addr);
+    // 更新源 MAC 和目标 MAC
+    rte_ether_addr_copy(&new_src, &eth_hdr->src_addr);
+    rte_ether_addr_copy(&new_dst, &eth_hdr->dst_addr);
 }
 
 

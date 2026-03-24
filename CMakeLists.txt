@@ -114,10 +114,9 @@ endif()
 set(COMMON_INCLUDE_DIRS
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/app
     ${CMAKE_SOURCE_DIR}/src/cli
-    ${CMAKE_SOURCE_DIR}/src/config
     ${CMAKE_SOURCE_DIR}/src/signal
-    ${CMAKE_SOURCE_DIR}/src/stats
     ${CMAKE_SOURCE_DIR}/src/dpdk
     ${CMAKE_SOURCE_DIR}/src/core
     ${CMAKE_SOURCE_DIR}/src/forwarding
@@ -126,10 +125,9 @@ set(COMMON_INCLUDE_DIRS
 # 收集源文件（使用 glob，方便后续添加文件）
 file(GLOB_RECURSE COMMON_SOURCES
     ${CMAKE_SOURCE_DIR}/src/common/*.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/*.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/*.cpp
-    ${CMAKE_SOURCE_DIR}/src/config/*.cpp
     ${CMAKE_SOURCE_DIR}/src/signal/*.cpp
-    ${CMAKE_SOURCE_DIR}/src/stats/*.cpp
     ${CMAKE_SOURCE_DIR}/src/dpdk/*.cpp
     ${CMAKE_SOURCE_DIR}/src/core/*.cpp
     ${CMAKE_SOURCE_DIR}/src/forwarding/*.cpp
@@ -137,10 +135,9 @@ file(GLOB_RECURSE COMMON_SOURCES
 
 file(GLOB_RECURSE COMMON_HEADERS
     ${CMAKE_SOURCE_DIR}/src/common/*.hpp
+    ${CMAKE_SOURCE_DIR}/src/app/*.hpp
     ${CMAKE_SOURCE_DIR}/src/cli/*.hpp
-    ${CMAKE_SOURCE_DIR}/src/config/*.hpp
     ${CMAKE_SOURCE_DIR}/src/signal/*.hpp
-    ${CMAKE_SOURCE_DIR}/src/stats/*.hpp
     ${CMAKE_SOURCE_DIR}/src/dpdk/*.hpp
     ${CMAKE_SOURCE_DIR}/src/core/*.hpp
     ${CMAKE_SOURCE_DIR}/src/forwarding/*.hpp
