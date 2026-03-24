@@ -197,7 +197,7 @@ int main(int argc, char* argv[]) {
         port_config.tx_desc_count = l2fwd::common::TX_DESC_PER_QUEUE;
         port_config.promiscuous_enabled = true;
 
-        l2fwd::dpdk::Mempool* mempool = mempool_manager.get_mempool("mempool");
+        l2fwd::core::Mempool* mempool = mempool_manager.get_mempool("mempool");
         if (mempool == nullptr) {
             L2FWD_LOG_ERROR("%s", "获取内存池失败");
             return EXIT_CODE_MEMPOOL_ERROR;

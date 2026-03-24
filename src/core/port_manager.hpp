@@ -9,7 +9,7 @@
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
-#include "dpdk/mempool.hpp"
+#include "core/mempool_manager.hpp"
 
 // DPDK ethdev 头文件
 extern "C" {
@@ -434,7 +434,7 @@ public:
     /// @throws PortInitException 初始化失败
     /// @throws PortExistsException 端口已存在
     void init_port(common::port_id port_id,
-                   dpdk::Mempool* mempool,
+                   Mempool* mempool,
                    const PortManagerConfig& config);
 
     /// @brief 初始化多个端口
@@ -445,7 +445,7 @@ public:
     /// @throws PortInitException 初始化失败
     void init_ports(const common::port_id* port_ids,
                     uint16_t nb_ports,
-                    dpdk::Mempool* mempool,
+                    Mempool* mempool,
                     const PortManagerConfig& config);
 
 

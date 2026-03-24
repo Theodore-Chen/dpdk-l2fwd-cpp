@@ -55,8 +55,8 @@ TEST(PortManagerTest, InitPortInvalidPortId) {
     PortManager manager;
 
     // 创建模拟内存池
-    dpdk::MempoolConfig pool_cfg;
-    dpdk::Mempool* mempool = nullptr;
+    MempoolConfig pool_cfg;
+    Mempool* mempool = nullptr;
 
     PortManagerConfig config;
 
@@ -215,7 +215,7 @@ TEST(PortManagerTest, Clear) {
 TEST(PortManagerTest, InitPortsEmpty) {
     PortManager manager;
 
-    dpdk::Mempool* mempool = nullptr;
+    Mempool* mempool = nullptr;
     PortManagerConfig config;
 
     // 空列表应该不抛出异常
@@ -229,7 +229,7 @@ TEST(PortManagerTest, InitPortsEmpty) {
 TEST(PortManagerTest, InitPortsNullPointer) {
     PortManager manager;
 
-    dpdk::Mempool* mempool = nullptr;
+    Mempool* mempool = nullptr;
     PortManagerConfig config;
 
     EXPECT_THROW(

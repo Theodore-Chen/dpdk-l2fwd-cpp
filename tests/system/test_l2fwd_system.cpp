@@ -181,7 +181,7 @@ bool test_mempool_manager() {
             return false;
         }
 
-        l2fwd::dpdk::Mempool* pool = manager.get_mempool("test_pool");
+        l2fwd::core::Mempool* pool = manager.get_mempool("test_pool");
         if (pool == nullptr) {
             std::cout << "错误: 无法获取创建的内存池\n";
             return false;

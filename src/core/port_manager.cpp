@@ -51,7 +51,7 @@ PortManager::~PortManager() {
 // ============================================================================
 
 void PortManager::init_port(common::port_id port_id,
-                            dpdk::Mempool* mempool,
+                            Mempool* mempool,
                             const PortManagerConfig& config) {
     // 检查端口 ID 是否有效
     if (!is_valid_port_id(port_id)) {
@@ -121,7 +121,7 @@ void PortManager::init_port(common::port_id port_id,
 
 void PortManager::init_ports(const common::port_id* port_ids,
                              uint16_t nb_ports,
-                             dpdk::Mempool* mempool,
+                             Mempool* mempool,
                              const PortManagerConfig& config) {
     if (nb_ports == 0) {
         return;  // 无操作，允许 nullptr
