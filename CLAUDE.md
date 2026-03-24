@@ -8,7 +8,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DPDK l2fwd C++ 重构项目 - 将 DPDK 官方 l2fwd 示例从 C 重构为现代 C++17。
 
-**当前状态**: 100% 完成 (20/20 任务)
+**当前状态**: Phase 8 完成 (53/53 任务)
+
+| 指标 | 状态 |
+|------|------|
+| 源代码行数 | 6,873 行 |
+| 目录数 | 6 个 |
+| throw/try/catch | 0 |
+| 系统测试 | 5/5 通过 |
 
 ---
 
@@ -22,6 +29,7 @@ cmake --preset=default          # Release 构建
 cmake --preset=debug            # Debug 构建
 cmake --preset=asan             # AddressSanitizer
 cmake --preset=tsan             # ThreadSanitizer
+cmake --preset=noexcept         # 无异常构建（验证）
 
 # 编译
 cmake --build --preset=default
@@ -30,7 +38,6 @@ cmake --build --preset=default
 ./build/unit_tests              # 单元测试
 ./build/system_tests            # 系统测试（需要大页内存）
 ctest --preset=unit             # 使用 ctest
-ctest --preset=asan             # ASAN 测试
 
 # 运行单个测试
 ./build/unit_tests --gtest_filter=TestSuiteName.TestName
@@ -68,20 +75,26 @@ sudo ./scripts/bind_nic.sh unbind   # 恢复到内核驱动
 
 ```
 src/
-├── common/         # 基础类型、常量、日志（无依赖）
-├── cli/            # 命令行解析（依赖 common）
-├── config/         # 运行时配置（依赖 common）
-├── signal/         # 信号处理（依赖 common）
-├── stats/          # 统计打印（依赖 common）
-├── dpdk/           # DPDK API 封装（依赖 common）
-├── core/           # 核心业务模块（依赖 dpdk, common）
-│   ├── port_manager.hpp      # 端口初始化和管理
-│   ├── mempool_manager.hpp   # 内存池管理
-│   ├── lcore_scheduler.hpp   # lcore 分配和任务调度
-│   └── tx_buffer.hpp         # TX 缓冲区
-└── forwarding/     # 数据面转发（依赖 core, dpdk）
-    ├── l2_forwarder.hpp      # L2 转发核心逻辑
-    └── port_stats.hpp        # 端口统计
+├── common/             # 基础类型、常量、日志、Result 类型
+│   ├── types.hpp       # 类型别名 (port_id, queue_id 等)
+│   ├── constants.hpp   # 常量定义
+│   ├── logger.hpp      # 日志宏
+│   ├── result.hpp      # Result<T, E> 错误处理类型
+│   └── signal_handler.* # 信号处理（SIGINT/SIGTERM）
+├── cli/
+│   └── arg_parser.*    # 命令行解析
+├── dpdk/
+│   └── eal_init.*      # EAL 初始化封装
+├── core/               # 核心业务模块
+│   ├── port_manager.*       # 端口初始化和管理
+│   ├── mempool_manager.*    # 内存池管理
+│   ├── lcore_scheduler.*    # lcore 分配和任务调度
+│   ├── lcore_queue_conf.*   # lcore 队列配置
+│   ├── port_pair_mapper.*   # 端口对映射
+│   └── tx_buffer.*          # TX 缓冲区
+├── forwarding/
+│   └── l2fwd_main_loop.*    # L2 转发主循环
+└── main.cpp            # 应用入口
 ```
 
 ### 初始化流程（main.cpp）
@@ -89,20 +102,39 @@ src/
 1. **ArgParser** - 解析命令行参数，分离 EAL 参数和应用参数
 2. **EalInitializer** - RAII 风格 EAL 初始化
 3. **SignalHandler** - 注册 SIGINT/SIGTERM 处理
-4. **RuntimeConfig** - 验证并存储运行时配置
-5. **MempoolManager** - 创建共享内存池
-6. **PortManager** - 初始化并启动端口
-7. **L2Forwarder** - 创建转发器，添加端口
+4. **MempoolManager** - 创建共享内存池
+5. **PortManager** - 初始化并启动端口
+6. **LcoreQueueConf** - 配置 lcore 到端口的映射
+7. **L2fwdMainLoop** - 创建转发主循环
 8. **LcoreScheduler** - 在 worker lcore 上启动转发任务
-9. **主循环** - 等待关闭信号，定期打印统计
+9. **主循环** - 等待关闭信号
+
+### 错误处理策略
+
+**使用 Result<T, E> 替代异常**：
+
+```cpp
+// 所有可能失败的操作返回 Result
+result< AppConfig, ArgParseError> ArgParser::parse(int argc, char* const argv[]);
+result<void, EalError> EalInitializer::create(int argc, char* const argv[]);
+result<void, PortError> PortManager::init_port(port_id id);
+
+// 调用方使用 Result API
+auto parse_result = ArgParser::parse(argc, argv);
+if (!parse_result.is_ok()) {
+    std::cerr << "解析失败: " << parse_result.unwrap_err().message << std::endl;
+    return 1;
+}
+AppConfig config = parse_result.unwrap();
+```
 
 ### 数据面 vs 控制面
 
 | 特性 | 数据面 (`src/forwarding/`) | 控制面 (其他模块) |
 |------|---------------------------|------------------|
-| 异常 | ❌ 禁止 (noexcept) | ✅ 允许 |
+| 异常 | ❌ 禁止 | ❌ 禁止（使用 Result） |
 | 性能 | 低延迟、高吞吐 | 可读性优先 |
-| 错误处理 | 返回值/optional | 抛出异常 |
+| 错误处理 | 返回值/Result | Result<T, E> |
 
 ---
 
@@ -123,15 +155,25 @@ src/
 
 其他情况必须显式写出完整类型名。
 
-### 异常策略
+### 错误处理
 
-**数据面函数必须标记 noexcept**：
+**使用 Result<T, E> 类型**：
 ```cpp
-// 数据面 - noexcept
-uint16_t forward_packets(port_id rx_port, ForwardResult& result) noexcept;
+// 定义错误类型
+enum class PortError {
+    invalid_port_id,
+    configuration_failed,
+    start_failed
+};
 
-// 控制面 - 可以抛出异常
-void configure_port(port_id id);  // 可能抛出 PortInitException
+// 返回 Result
+result<void, PortError> init_port(port_id id) {
+    if (!is_valid_port(id)) {
+        return err<PortError>(PortError::invalid_port_id);
+    }
+    // ...
+    return ok();  // 成功
+}
 ```
 
 ### 禁止事项
@@ -140,6 +182,7 @@ void configure_port(port_id id);  // 可能抛出 PortInitException
 - ❌ C++20 特性
 - ❌ 未初始化的成员变量
 - ❌ 魔鬼数字
+- ❌ throw/try/catch 关键字
 
 ---
 
@@ -160,7 +203,6 @@ void configure_port(port_id id);  // 可能抛出 PortInitException
 | 类型 | 环境 | 位置 |
 |------|------|------|
 | 单元测试 | 无硬件依赖 | `tests/unit/` |
-| 集成测试 | 部分 DPDK | `tests/integration/` |
 | 系统测试 | 大页内存 + 可选网卡 | `tests/system/` |
 
 ---
