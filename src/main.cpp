@@ -11,7 +11,9 @@
 #include <vector>
 #include <exception>
 #include <memory>
+#include <new>
 #include <sstream>
+#include <type_traits>
 
 #include "cli/arg_parser.hpp"
 #include "common/logger.hpp"
@@ -304,8 +306,22 @@ int main(int argc, char* argv[]) {
         L2FWD_LOG_INFO("端口初始化成功: %u 个端口", port_count);
 
         // 8. 分配端口到 lcore
-        l2fwd::core::LcoreQueueManager queue_manager;
-        queue_manager.set_queues_per_lcore(queues_per_lcore);
+        // 使用 alignas 和字节数组来存储 LcoreQueueManager（因为构造函数是私有的）
+        alignas(l2fwd::core::LcoreQueueManager) unsigned char queue_manager_storage[
+            sizeof(l2fwd::core::LcoreQueueManager)];
+        l2fwd::core::LcoreQueueManager& queue_manager =
+            *reinterpret_cast<l2fwd::core::LcoreQueueManager*>(queue_manager_storage);
+        auto queue_mgr_result = l2fwd::core::LcoreQueueManager::create(queue_manager);
+        if (queue_mgr_result.is_err()) {
+            L2FWD_LOG_ERROR("%s", "LcoreQueueManager 创建失败");
+            return EXIT_CODE_OTHER_ERROR;
+        }
+
+        auto set_queues_result = queue_manager.set_queues_per_lcore(queues_per_lcore);
+        if (set_queues_result.is_err()) {
+            L2FWD_LOG_ERROR("%s", "设置每 lcore 队列数失败");
+            return EXIT_CODE_OTHER_ERROR;
+        }
         queue_manager.assign_ports(port_ids);
 
         std::vector<l2fwd::common::lcore_id> configured_lcores =
@@ -318,8 +334,13 @@ int main(int argc, char* argv[]) {
         L2FWD_LOG_INFO("配置了 %zu 个 lcore", configured_lcores.size());
 
         // 9. 创建 TX 缓冲区和主循环
-        const l2fwd::core::LcoreQueueConf& lcore_conf =
+        const l2fwd::core::LcoreQueueConf* lcore_conf_ptr =
             queue_manager.get_lcore_conf(configured_lcores[0]);
+        if (lcore_conf_ptr == nullptr) {
+            L2FWD_LOG_ERROR("%s", "获取 lcore 配置失败");
+            return EXIT_CODE_OTHER_ERROR;
+        }
+        const l2fwd::core::LcoreQueueConf& lcore_conf = *lcore_conf_ptr;
 
         l2fwd::forwarding::SimplePortPairMapper simple_mapper(port_ids);
         l2fwd::forwarding::L2fwdMainLoop main_loop(simple_mapper, lcore_conf);
@@ -327,16 +348,30 @@ int main(int argc, char* argv[]) {
         main_loop.set_mac_updating_enabled(mac_updating);
 
         // 创建并设置 TX 缓冲区
-        std::vector<std::unique_ptr<l2fwd::core::TxBuffer>> tx_buffers;
-        tx_buffers.reserve(port_count);
+        // 使用 aligned_union 或字节数组来存储 TxBuffer
+        struct TxBufferStorage {
+            alignas(l2fwd::core::TxBuffer) unsigned char data[sizeof(l2fwd::core::TxBuffer)];
+        };
+        std::vector<std::unique_ptr<TxBufferStorage>> tx_buffer_storage;
 
         for (l2fwd::common::port_id port_id : port_ids) {
             l2fwd::core::TxBufferConfig tx_config;
             tx_config.buffer_size = 512;
+
+            // 分配存储
+            auto storage = std::make_unique<TxBufferStorage>();
             l2fwd::core::TxBuffer* tx_buffer =
-                new l2fwd::core::TxBuffer(port_id, 0, tx_config);
-            tx_buffers.emplace_back(tx_buffer);
+                reinterpret_cast<l2fwd::core::TxBuffer*>(storage->data);
+
+            // 使用工厂方法创建 TxBuffer
+            auto create_result = l2fwd::core::TxBuffer::create(
+                port_id, 0, tx_config, *tx_buffer);
+            if (create_result.is_err()) {
+                L2FWD_LOG_ERROR("创建 TX 缓冲区失败 (端口 %u)", port_id);
+                return EXIT_CODE_OTHER_ERROR;
+            }
             main_loop.set_tx_buffer(port_id, tx_buffer);
+            tx_buffer_storage.emplace_back(std::move(storage));
         }
 
         L2FWD_LOG_INFO("%s", "主循环配置完成");

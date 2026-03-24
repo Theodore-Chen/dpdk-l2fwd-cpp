@@ -3,10 +3,10 @@
 
 
 #include <cstdint>
-#include <stdexcept>
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
+#include "common/result.hpp"
 
 // DPDK 头文件
 extern "C" {
@@ -45,14 +45,19 @@ namespace {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief TX 缓冲区异常
-class TxBufferException : public std::runtime_error {
-public:
-    explicit TxBufferException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief TX 缓冲区错误类型
+enum class TxBufferError {
+    /// @brief 配置无效
+    invalid_config,
+    /// @brief 端口 ID 无效
+    invalid_port_id,
+    /// @brief 队列 ID 无效
+    invalid_queue_id,
+    /// @brief 刷新间隔参数无效
+    invalid_flush_interval
 };
 
 
@@ -138,9 +143,9 @@ struct TxBufferStatus {
 /// 使用示例：
 /// @code
 /// // 创建 TX 缓冲区
-/// l2fwd::core::TxBufferConfig config;
-/// config.buffer_size = 32;
-/// l2fwd::core::TxBuffer tx_buffer(0, 0, config);
+/// auto result = l2fwd::core::TxBuffer::create(0, 0, config);
+/// if (result.is_err()) { /* 处理错误 */ }
+/// auto& tx_buffer = result.unwrap();
 ///
 /// // 发送数据包
 /// struct rte_mbuf* pkts[16];
@@ -160,14 +165,17 @@ public:
     // 构造函数和析构函数
     // ========================================================================
 
-    /// @brief 构造函数
+    /// @brief 工厂方法：创建 TX 缓冲区实例
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
     /// @param config 缓冲区配置
-    /// @throws TxBufferException 配置无效
-    TxBuffer(common::port_id port_id,
-             common::queue_id queue_id,
-             const TxBufferConfig& config);
+    /// @param output 输出参数，成功时写入创建的缓冲区
+    /// @return 成功返回 ok()，失败返回错误
+    static common::result<void, TxBufferError> create(
+        common::port_id port_id,
+        common::queue_id queue_id,
+        const TxBufferConfig& config,
+        TxBuffer& output);
 
     /// @brief 禁止拷贝
     TxBuffer(const TxBuffer&) = delete;
@@ -240,8 +248,8 @@ public:
 
     /// @brief 设置定时刷新间隔
     /// @param interval_cycles 刷新间隔（TSC 周期）
-    /// @throws TxBufferException 参数无效
-    void set_flush_interval(uint64_t interval_cycles);
+    /// @return 成功返回 ok()，失败返回错误
+    common::result<void, TxBufferError> set_flush_interval(uint64_t interval_cycles);
 
     /// @brief 获取状态信息
     /// @return 缓冲区状态信息
@@ -266,6 +274,15 @@ public:
 
 
 private:
+    // ========================================================================
+    // 构造函数（私有，使用工厂方法）
+    // ========================================================================
+
+    /// @brief 私有构造函数
+    TxBuffer(common::port_id port_id,
+             common::queue_id queue_id);
+
+
     // ========================================================================
     // 内部辅助方法
     // ========================================================================

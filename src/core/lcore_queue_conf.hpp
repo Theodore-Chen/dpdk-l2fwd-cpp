@@ -8,10 +8,10 @@
 
 #include <cstdint>
 #include <vector>
-#include <stdexcept>
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
+#include "common/result.hpp"
 
 
 namespace l2fwd {
@@ -32,14 +32,17 @@ namespace {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief lcore 队列配置异常
-class LcoreQueueConfException : public std::runtime_error {
-public:
-    explicit LcoreQueueConfException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief lcore 队列配置错误类型
+enum class LcoreQueueConfError {
+    /// @brief 队列已满
+    queue_full,
+    /// @brief 每队列数参数无效
+    invalid_queues_per_lcore,
+    /// @brief lcore ID 无效
+    invalid_lcore_id
 };
 
 
@@ -60,8 +63,8 @@ struct LcoreQueueConf {
 
     /// @brief 添加一个端口到该 lcore
     /// @param port_id 端口 ID
-    /// @throws LcoreQueueConfException 队列已满
-    void add_port(common::port_id port_id);
+    /// @return 成功返回 ok()，失败返回错误
+    common::result<void, LcoreQueueConfError> add_port(common::port_id port_id);
 
     /// @brief 获取端口数量
     /// @return 端口数量
@@ -69,9 +72,8 @@ struct LcoreQueueConf {
 
     /// @brief 获取指定索引的端口
     /// @param index 端口索引
-    /// @return 端口 ID
-    /// @throws std::out_of_range 索引越界
-    common::port_id get_port(uint16_t index) const;
+    /// @return 端口 ID，如果索引越界返回 INVALID_PORT_ID
+    common::port_id get_port(uint16_t index) const noexcept;
 
     /// @brief 清空端口列表
     void clear();
@@ -101,17 +103,18 @@ struct LcoreQueueConf {
 /// 使用示例：
 /// @code
 /// // 创建管理器
-/// l2fwd::core::LcoreQueueManager manager;
+/// auto manager = l2fwd::core::LcoreQueueManager::create();
 ///
 /// // 设置每 lcore 队列数
-/// manager.set_queues_per_lcore(1);
+/// auto result = manager->set_queues_per_lcore(1);
+/// if (result.is_err()) { /* 处理错误 */ }
 ///
 /// // 分配端口到 lcore
 /// std::vector<l2fwd::common::port_id> ports = {0, 1, 2, 3};
-/// manager.assign_ports(ports);
+/// uint16_t count = manager->assign_ports(ports);
 ///
 /// // 获取 lcore 配置
-/// const auto& conf = manager.get_lcore_conf(2);
+/// auto conf_result = manager->get_lcore_conf(2);
 /// @endcode
 class LcoreQueueManager {
 public:
@@ -119,8 +122,10 @@ public:
     // 构造函数和析构函数
     // ========================================================================
 
-    /// @brief 构造函数
-    LcoreQueueManager();
+    /// @brief 工厂方法：创建管理器实例
+    /// @param output 输出参数，成功时写入创建的管理器
+    /// @return 成功返回 ok()，失败返回错误
+    static common::result<void, LcoreQueueConfError> create(LcoreQueueManager& output);
 
     /// @brief 禁止拷贝
     LcoreQueueManager(const LcoreQueueManager&) = delete;
@@ -144,7 +149,8 @@ public:
 
     /// @brief 设置每个 lcore 的队列数量
     /// @param count 队列数量
-    void set_queues_per_lcore(uint16_t count);
+    /// @return 成功返回 ok()，失败返回错误
+    common::result<void, LcoreQueueConfError> set_queues_per_lcore(uint16_t count);
 
     /// @brief 获取每个 lcore 的队列数量
     /// @return 队列数量
@@ -170,15 +176,13 @@ public:
 
     /// @brief 获取指定 lcore 的配置
     /// @param lcore_id lcore ID
-    /// @return lcore 队列配置
-    /// @throws LcoreQueueConfException lcore ID 无效
-    const LcoreQueueConf& get_lcore_conf(common::lcore_id lcore_id) const;
+    /// @return 成功返回配置指针，失败返回 nullptr
+    const LcoreQueueConf* get_lcore_conf(common::lcore_id lcore_id) const;
 
     /// @brief 获取指定 lcore 的配置（可修改）
     /// @param lcore_id lcore ID
-    /// @return lcore 队列配置
-    /// @throws LcoreQueueConfException lcore ID 无效
-    LcoreQueueConf& get_lcore_conf(common::lcore_id lcore_id);
+    /// @return 成功返回配置指针，失败返回 nullptr
+    LcoreQueueConf* get_lcore_conf(common::lcore_id lcore_id);
 
     /// @brief 获取所有已配置的 lcore ID
     /// @return lcore ID 列表
@@ -205,6 +209,14 @@ public:
 
 
 private:
+    // ========================================================================
+    // 构造函数（私有，使用工厂方法）
+    // ========================================================================
+
+    /// @brief 私有默认构造函数
+    LcoreQueueManager() = default;
+
+
     // ========================================================================
     // 成员变量
     // ========================================================================

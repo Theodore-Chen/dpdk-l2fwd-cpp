@@ -30,11 +30,13 @@ TEST(LcoreQueueConfTest, DefaultConstructor) {
 TEST(LcoreQueueConfTest, AddPort) {
     LcoreQueueConf conf;
 
-    conf.add_port(0);
+    auto result1 = conf.add_port(0);
+    ASSERT_TRUE(result1.is_ok());
     EXPECT_EQ(conf.get_port_count(), static_cast<uint16_t>(1));
     EXPECT_EQ(conf.get_port(0), static_cast<common::port_id>(0));
 
-    conf.add_port(1);
+    auto result2 = conf.add_port(1);
+    ASSERT_TRUE(result2.is_ok());
     EXPECT_EQ(conf.get_port_count(), static_cast<uint16_t>(2));
     EXPECT_EQ(conf.get_port(0), static_cast<common::port_id>(0));
     EXPECT_EQ(conf.get_port(1), static_cast<common::port_id>(1));
@@ -47,16 +49,16 @@ TEST(LcoreQueueConfTest, AddPortOverflow) {
 
     // 添加 MAX_RX_QUEUE_PER_LCORE 个端口
     for (uint16_t i = 0; i < MAX_RX_QUEUE_PER_LCORE; ++i) {
-        conf.add_port(i);
+        auto result = conf.add_port(i);
+        ASSERT_TRUE(result.is_ok());
     }
 
     EXPECT_TRUE(conf.is_full());
 
     // 尝试添加第 MAX_RX_QUEUE_PER_LCORE + 1 个端口
-    EXPECT_THROW(
-        conf.add_port(MAX_RX_QUEUE_PER_LCORE),
-        l2fwd::core::LcoreQueueConfException
-    );
+    auto result = conf.add_port(MAX_RX_QUEUE_PER_LCORE);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), LcoreQueueConfError::queue_full);
 }
 
 
@@ -78,8 +80,9 @@ TEST(LcoreQueueConfTest, GetPortOutOfRange) {
 
     conf.add_port(0);
 
-    EXPECT_THROW(conf.get_port(1), std::out_of_range);
-    EXPECT_THROW(conf.get_port(100), std::out_of_range);
+    // get_port 现在返回 INVALID_PORT_ID 而不是抛出异常
+    EXPECT_EQ(conf.get_port(1), common::INVALID_PORT_ID);
+    EXPECT_EQ(conf.get_port(100), common::INVALID_PORT_ID);
 }
 
 
@@ -139,9 +142,16 @@ TEST(LcoreQueueConfTest, ContainsPort) {
 // LcoreQueueManager 测试
 // ============================================================================
 
+/// @brief 辅助宏：创建 LcoreQueueManager 实例
+#define CREATE_LCORE_QUEUE_MANAGER(var_name) \
+    alignas(l2fwd::core::LcoreQueueManager) unsigned char var_name##_storage[sizeof(l2fwd::core::LcoreQueueManager)]; \
+    l2fwd::core::LcoreQueueManager& var_name = *reinterpret_cast<l2fwd::core::LcoreQueueManager*>(var_name##_storage); \
+    { auto _create_result = l2fwd::core::LcoreQueueManager::create(var_name); ASSERT_TRUE(_create_result.is_ok()); }
+
+
 /// @brief 测试 LcoreQueueManager 构造
 TEST(LcoreQueueManagerTest, Constructor) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
     EXPECT_EQ(manager.get_queues_per_lcore(),
               static_cast<uint16_t>(DEFAULT_RX_QUEUE_PER_LCORE));
@@ -152,36 +162,38 @@ TEST(LcoreQueueManagerTest, Constructor) {
 
 /// @brief 测试设置每 lcore 队列数
 TEST(LcoreQueueManagerTest, SetQueuesPerLcore) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
-    manager.set_queues_per_lcore(2);
+    auto result1 = manager.set_queues_per_lcore(2);
+    ASSERT_TRUE(result1.is_ok());
     EXPECT_EQ(manager.get_queues_per_lcore(), static_cast<uint16_t>(2));
 
-    manager.set_queues_per_lcore(8);
+    auto result2 = manager.set_queues_per_lcore(8);
+    ASSERT_TRUE(result2.is_ok());
     EXPECT_EQ(manager.get_queues_per_lcore(), static_cast<uint16_t>(8));
 }
 
 
 /// @brief 测试设置无效队列数
 TEST(LcoreQueueManagerTest, SetQueuesPerLcoreInvalid) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
-    EXPECT_THROW(
-        manager.set_queues_per_lcore(0),
-        LcoreQueueConfException
-    );
+    auto result1 = manager.set_queues_per_lcore(0);
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), LcoreQueueConfError::invalid_queues_per_lcore);
 
-    EXPECT_THROW(
-        manager.set_queues_per_lcore(MAX_RX_QUEUE_PER_LCORE + 1),
-        LcoreQueueConfException
-    );
+    auto result2 = manager.set_queues_per_lcore(MAX_RX_QUEUE_PER_LCORE + 1);
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), LcoreQueueConfError::invalid_queues_per_lcore);
 }
 
 
 /// @brief 测试分配端口到 lcore（轮询方式）
 TEST(LcoreQueueManagerTest, AssignPortsRoundRobin) {
-    LcoreQueueManager manager;
-    manager.set_queues_per_lcore(1);
+    CREATE_LCORE_QUEUE_MANAGER(manager);
+
+    auto set_result = manager.set_queues_per_lcore(1);
+    ASSERT_TRUE(set_result.is_ok());
 
     std::vector<common::port_id> ports = {0, 1, 2, 3};
     uint16_t assigned = manager.assign_ports(ports);
@@ -194,28 +206,34 @@ TEST(LcoreQueueManagerTest, AssignPortsRoundRobin) {
     EXPECT_TRUE(manager.is_lcore_configured(2));
     EXPECT_TRUE(manager.is_lcore_configured(3));
 
-    const LcoreQueueConf& conf0 = manager.get_lcore_conf(0);
-    EXPECT_EQ(conf0.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf0.get_port(0), static_cast<common::port_id>(0));
+    const LcoreQueueConf* conf0 = manager.get_lcore_conf(0);
+    ASSERT_NE(conf0, nullptr);
+    EXPECT_EQ(conf0->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf0->get_port(0), static_cast<common::port_id>(0));
 
-    const LcoreQueueConf& conf1 = manager.get_lcore_conf(1);
-    EXPECT_EQ(conf1.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf1.get_port(0), static_cast<common::port_id>(1));
+    const LcoreQueueConf* conf1 = manager.get_lcore_conf(1);
+    ASSERT_NE(conf1, nullptr);
+    EXPECT_EQ(conf1->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf1->get_port(0), static_cast<common::port_id>(1));
 
-    const LcoreQueueConf& conf2 = manager.get_lcore_conf(2);
-    EXPECT_EQ(conf2.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf2.get_port(0), static_cast<common::port_id>(2));
+    const LcoreQueueConf* conf2 = manager.get_lcore_conf(2);
+    ASSERT_NE(conf2, nullptr);
+    EXPECT_EQ(conf2->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf2->get_port(0), static_cast<common::port_id>(2));
 
-    const LcoreQueueConf& conf3 = manager.get_lcore_conf(3);
-    EXPECT_EQ(conf3.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf3.get_port(0), static_cast<common::port_id>(3));
+    const LcoreQueueConf* conf3 = manager.get_lcore_conf(3);
+    ASSERT_NE(conf3, nullptr);
+    EXPECT_EQ(conf3->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf3->get_port(0), static_cast<common::port_id>(3));
 }
 
 
 /// @brief 测试分配端口（每个 lcore 多个队列）
 TEST(LcoreQueueManagerTest, AssignPortsMultipleQueues) {
-    LcoreQueueManager manager;
-    manager.set_queues_per_lcore(2);
+    CREATE_LCORE_QUEUE_MANAGER(manager);
+
+    auto set_result = manager.set_queues_per_lcore(2);
+    ASSERT_TRUE(set_result.is_ok());
 
     std::vector<common::port_id> ports = {0, 1, 2, 3, 4};
     uint16_t assigned = manager.assign_ports(ports);
@@ -223,27 +241,30 @@ TEST(LcoreQueueManagerTest, AssignPortsMultipleQueues) {
     EXPECT_EQ(assigned, static_cast<uint16_t>(5));
 
     // lcore 0 应该有端口 0 和 1
-    const LcoreQueueConf& conf0 = manager.get_lcore_conf(0);
-    EXPECT_EQ(conf0.get_port_count(), static_cast<uint16_t>(2));
-    EXPECT_EQ(conf0.get_port(0), static_cast<common::port_id>(0));
-    EXPECT_EQ(conf0.get_port(1), static_cast<common::port_id>(1));
+    const LcoreQueueConf* conf0 = manager.get_lcore_conf(0);
+    ASSERT_NE(conf0, nullptr);
+    EXPECT_EQ(conf0->get_port_count(), static_cast<uint16_t>(2));
+    EXPECT_EQ(conf0->get_port(0), static_cast<common::port_id>(0));
+    EXPECT_EQ(conf0->get_port(1), static_cast<common::port_id>(1));
 
     // lcore 1 应该有端口 2 和 3
-    const LcoreQueueConf& conf1 = manager.get_lcore_conf(1);
-    EXPECT_EQ(conf1.get_port_count(), static_cast<uint16_t>(2));
-    EXPECT_EQ(conf1.get_port(0), static_cast<common::port_id>(2));
-    EXPECT_EQ(conf1.get_port(1), static_cast<common::port_id>(3));
+    const LcoreQueueConf* conf1 = manager.get_lcore_conf(1);
+    ASSERT_NE(conf1, nullptr);
+    EXPECT_EQ(conf1->get_port_count(), static_cast<uint16_t>(2));
+    EXPECT_EQ(conf1->get_port(0), static_cast<common::port_id>(2));
+    EXPECT_EQ(conf1->get_port(1), static_cast<common::port_id>(3));
 
     // lcore 2 应该有端口 4
-    const LcoreQueueConf& conf2 = manager.get_lcore_conf(2);
-    EXPECT_EQ(conf2.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf2.get_port(0), static_cast<common::port_id>(4));
+    const LcoreQueueConf* conf2 = manager.get_lcore_conf(2);
+    ASSERT_NE(conf2, nullptr);
+    EXPECT_EQ(conf2->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf2->get_port(0), static_cast<common::port_id>(4));
 }
 
 
 /// @brief 测试分配空端口列表
 TEST(LcoreQueueManagerTest, AssignEmptyPorts) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
     std::vector<common::port_id> ports;
     uint16_t assigned = manager.assign_ports(ports);
@@ -256,8 +277,10 @@ TEST(LcoreQueueManagerTest, AssignEmptyPorts) {
 
 /// @brief 测试清空配置
 TEST(LcoreQueueManagerTest, Clear) {
-    LcoreQueueManager manager;
-    manager.set_queues_per_lcore(1);
+    CREATE_LCORE_QUEUE_MANAGER(manager);
+
+    auto set_result = manager.set_queues_per_lcore(1);
+    ASSERT_TRUE(set_result.is_ok());
 
     std::vector<common::port_id> ports = {0, 1, 2};
     manager.assign_ports(ports);
@@ -277,32 +300,34 @@ TEST(LcoreQueueManagerTest, Clear) {
 
 /// @brief 测试获取 lcore 配置
 TEST(LcoreQueueManagerTest, GetLcoreConf) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
     std::vector<common::port_id> ports = {0};
     manager.assign_ports(ports);
 
-    const LcoreQueueConf& conf = manager.get_lcore_conf(0);
-    EXPECT_EQ(conf.get_port_count(), static_cast<uint16_t>(1));
-    EXPECT_EQ(conf.get_port(0), static_cast<common::port_id>(0));
+    const LcoreQueueConf* conf = manager.get_lcore_conf(0);
+    ASSERT_NE(conf, nullptr);
+    EXPECT_EQ(conf->get_port_count(), static_cast<uint16_t>(1));
+    EXPECT_EQ(conf->get_port(0), static_cast<common::port_id>(0));
 }
 
 
 /// @brief 测试获取无效 lcore 配置
 TEST(LcoreQueueManagerTest, GetInvalidLcoreConf) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
-    EXPECT_THROW(
-        manager.get_lcore_conf(1000),
-        l2fwd::core::LcoreQueueConfException
-    );
+    // 现在返回 nullptr 而不是抛出异常
+    const LcoreQueueConf* conf = manager.get_lcore_conf(1000);
+    EXPECT_EQ(conf, nullptr);
 }
 
 
 /// @brief 测试获取已配置的 lcore 列表
 TEST(LcoreQueueManagerTest, GetConfiguredLcores) {
-    LcoreQueueManager manager;
-    manager.set_queues_per_lcore(1);
+    CREATE_LCORE_QUEUE_MANAGER(manager);
+
+    auto set_result = manager.set_queues_per_lcore(1);
+    ASSERT_TRUE(set_result.is_ok());
 
     std::vector<common::port_id> ports = {0, 1, 2};
     manager.assign_ports(ports);
@@ -318,7 +343,7 @@ TEST(LcoreQueueManagerTest, GetConfiguredLcores) {
 
 /// @brief 测试检查 lcore 是否已配置
 TEST(LcoreQueueManagerTest, IsLcoreConfigured) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
     EXPECT_FALSE(manager.is_lcore_configured(0));
     EXPECT_FALSE(manager.is_lcore_configured(1));
@@ -334,7 +359,7 @@ TEST(LcoreQueueManagerTest, IsLcoreConfigured) {
 
 /// @brief 测试检查无效 lcore
 TEST(LcoreQueueManagerTest, IsInvalidLcoreConfigured) {
-    LcoreQueueManager manager;
+    CREATE_LCORE_QUEUE_MANAGER(manager);
 
     EXPECT_FALSE(manager.is_lcore_configured(1000));
 }

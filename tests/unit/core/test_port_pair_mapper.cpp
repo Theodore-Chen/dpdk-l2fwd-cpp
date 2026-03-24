@@ -13,12 +13,23 @@ namespace test {
 
 
 // ============================================================================
+// 测试辅助宏
+// ============================================================================
+
+/// @brief 辅助宏：创建 PortPairMapper 实例
+#define CREATE_PORT_PAIR_MAPPER(var_name) \
+    alignas(l2fwd::core::PortPairMapper) unsigned char var_name##_storage[sizeof(l2fwd::core::PortPairMapper)]; \
+    l2fwd::core::PortPairMapper& var_name = *reinterpret_cast<l2fwd::core::PortPairMapper*>(var_name##_storage); \
+    { auto _create_result = l2fwd::core::PortPairMapper::create(var_name); ASSERT_TRUE(_create_result.is_ok()); }
+
+
+// ============================================================================
 // 构造和析构测试
 // ============================================================================
 
 /// @brief 测试默认构造函数
 TEST(PortPairMapperTest, DefaultConstructor) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     EXPECT_EQ(mapper.get_port_count(), 0);
     EXPECT_FALSE(mapper.has_mapping(0));
@@ -27,17 +38,16 @@ TEST(PortPairMapperTest, DefaultConstructor) {
 }
 
 
-/// @brief 测试析构函数
-TEST(PortPairMapperTest, Destructor) {
-    // 测试析构不抛出异常
-    PortPairMapper* mapper = new PortPairMapper();
-    delete mapper;
+/// @brief 测试工厂方法创建
+TEST(PortPairMapperTest, FactoryCreate) {
+    alignas(PortPairMapper) unsigned char storage[sizeof(PortPairMapper)];
+    PortPairMapper& mapper = *reinterpret_cast<PortPairMapper*>(storage);
 
-    // 测试作用域析构
-    {
-        PortPairMapper scoped_mapper;
-        scoped_mapper.configure_default({0, 1});
-    }
+    auto result = PortPairMapper::create(mapper);
+    EXPECT_TRUE(result.is_ok());
+
+    EXPECT_EQ(mapper.get_port_count(), 0);
+    EXPECT_FALSE(mapper.has_mapping(0));
 }
 
 
@@ -47,10 +57,11 @@ TEST(PortPairMapperTest, Destructor) {
 
 /// @brief 测试两个端口的默认映射（偶数）
 TEST(PortPairMapperTest, ConfigureDefaultTwoPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 2);
     EXPECT_TRUE(mapper.has_mapping(0));
@@ -65,10 +76,11 @@ TEST(PortPairMapperTest, ConfigureDefaultTwoPorts) {
 
 /// @brief 测试四个端口的默认映射
 TEST(PortPairMapperTest, ConfigureDefaultFourPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 2, 3};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 4);
 
@@ -83,10 +95,11 @@ TEST(PortPairMapperTest, ConfigureDefaultFourPorts) {
 
 /// @brief 测试六个端口的默认映射
 TEST(PortPairMapperTest, ConfigureDefaultSixPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 2, 3, 4, 5};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 6);
 
@@ -103,10 +116,11 @@ TEST(PortPairMapperTest, ConfigureDefaultSixPorts) {
 
 /// @brief 测试奇数个端口的默认映射
 TEST(PortPairMapperTest, ConfigureDefaultOddPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 2};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 3);
 
@@ -121,10 +135,11 @@ TEST(PortPairMapperTest, ConfigureDefaultOddPorts) {
 
 /// @brief 测试单个端口的默认映射
 TEST(PortPairMapperTest, ConfigureDefaultSinglePort) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 1);
 
@@ -136,10 +151,11 @@ TEST(PortPairMapperTest, ConfigureDefaultSinglePort) {
 
 /// @brief 测试非连续端口 ID 的默认映射
 TEST(PortPairMapperTest, ConfigureDefaultNonContiguousPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 2, 4, 6};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 4);
 
@@ -153,54 +169,50 @@ TEST(PortPairMapperTest, ConfigureDefaultNonContiguousPorts) {
 
 
 // ============================================================================
-// 异常测试
+// 错误测试
 // ============================================================================
 
-/// @brief 测试空端口列表抛出异常
+/// @brief 测试空端口列表返回错误
 TEST(PortPairMapperTest, ConfigureDefaultEmptyPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports;
-    EXPECT_THROW(
-        mapper.configure_default(ports),
-        l2fwd::core::PortPairMapperException
-    );
+    auto result = mapper.configure_default(ports);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortPairMapperError::empty_port_list);
 }
 
 
-/// @brief 测试无效端口 ID 抛出异常
+/// @brief 测试无效端口 ID 返回错误
 TEST(PortPairMapperTest, ConfigureDefaultInvalidPortId) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, common::MAX_PORTS};
-    EXPECT_THROW(
-        mapper.configure_default(ports),
-        l2fwd::core::PortPairMapperException
-    );
+    auto result = mapper.configure_default(ports);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortPairMapperError::port_id_exceeds_max);
 }
 
 
-/// @brief 测试端口 ID 超出范围抛出异常
+/// @brief 测试端口 ID 超出范围返回错误
 TEST(PortPairMapperTest, ConfigureDefaultPortIdExceedsMax) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 100};
-    EXPECT_THROW(
-        mapper.configure_default(ports),
-        l2fwd::core::PortPairMapperException
-    );
+    auto result = mapper.configure_default(ports);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortPairMapperError::port_id_exceeds_max);
 }
 
 
-/// @brief 测试 INVALID_PORT_ID 抛出异常
+/// @brief 测试 INVALID_PORT_ID 返回错误
 TEST(PortPairMapperTest, ConfigureDefaultInvalidPortIdConstant) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, common::INVALID_PORT_ID};
-    EXPECT_THROW(
-        mapper.configure_default(ports),
-        l2fwd::core::PortPairMapperException
-    );
+    // INVALID_PORT_ID 等于 MAX_PORTS，应该返回 port_id_exceeds_max
+    auto result = mapper.configure_default(ports);
+    EXPECT_TRUE(result.is_err());
 }
 
 
@@ -210,7 +222,7 @@ TEST(PortPairMapperTest, ConfigureDefaultInvalidPortIdConstant) {
 
 /// @brief 测试未配置端口的查询
 TEST(PortPairMapperTest, GetDstPortUnconfigured) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     // 未配置任何端口
     EXPECT_EQ(mapper.get_dst_port(0), common::INVALID_PORT_ID);
@@ -221,10 +233,11 @@ TEST(PortPairMapperTest, GetDstPortUnconfigured) {
 
 /// @brief 测试配置后未配置端口的查询
 TEST(PortPairMapperTest, GetDstPortPartiallyConfigured) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     // 配置的端口
     EXPECT_EQ(mapper.get_dst_port(0), 1);
@@ -238,9 +251,10 @@ TEST(PortPairMapperTest, GetDstPortPartiallyConfigured) {
 
 /// @brief 测试超出范围端口 ID 的查询
 TEST(PortPairMapperTest, GetDstPortOutOfRange) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1});
+    auto result = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result.is_ok());
 
     // 超出范围的端口 ID
     EXPECT_EQ(mapper.get_dst_port(common::MAX_PORTS), common::INVALID_PORT_ID);
@@ -251,14 +265,15 @@ TEST(PortPairMapperTest, GetDstPortOutOfRange) {
 
 /// @brief 测试 has_mapping 方法
 TEST(PortPairMapperTest, HasMapping) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     // 未配置时
     EXPECT_FALSE(mapper.has_mapping(0));
     EXPECT_FALSE(mapper.has_mapping(1));
 
     // 配置后
-    mapper.configure_default({0, 1, 2, 3});
+    auto result = mapper.configure_default({0, 1, 2, 3});
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_TRUE(mapper.has_mapping(0));
     EXPECT_TRUE(mapper.has_mapping(1));
@@ -271,9 +286,10 @@ TEST(PortPairMapperTest, HasMapping) {
 
 /// @brief 测试 has_mapping 超出范围
 TEST(PortPairMapperTest, HasMappingOutOfRange) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1});
+    auto result = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_FALSE(mapper.has_mapping(common::MAX_PORTS));
     EXPECT_FALSE(mapper.has_mapping(common::INVALID_PORT_ID));
@@ -282,14 +298,16 @@ TEST(PortPairMapperTest, HasMappingOutOfRange) {
 
 /// @brief 测试 get_port_count 方法
 TEST(PortPairMapperTest, GetPortCount) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     EXPECT_EQ(mapper.get_port_count(), 0);
 
-    mapper.configure_default({0, 1});
+    auto result1 = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result1.is_ok());
     EXPECT_EQ(mapper.get_port_count(), 2);
 
-    mapper.configure_default({0, 1, 2, 3});
+    auto result2 = mapper.configure_default({0, 1, 2, 3});
+    ASSERT_TRUE(result2.is_ok());
     EXPECT_EQ(mapper.get_port_count(), 4);
 
     mapper.clear();
@@ -303,9 +321,10 @@ TEST(PortPairMapperTest, GetPortCount) {
 
 /// @brief 测试 clear 方法
 TEST(PortPairMapperTest, Clear) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1, 2, 3});
+    auto result = mapper.configure_default({0, 1, 2, 3});
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_port_count(), 4);
     EXPECT_TRUE(mapper.has_mapping(0));
@@ -322,7 +341,7 @@ TEST(PortPairMapperTest, Clear) {
 
 /// @brief 测试清除空映射器
 TEST(PortPairMapperTest, ClearEmpty) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     EXPECT_EQ(mapper.get_port_count(), 0);
 
@@ -338,22 +357,25 @@ TEST(PortPairMapperTest, ClearEmpty) {
 
 /// @brief 测试有效配置的验证
 TEST(PortPairMapperTest, ValidateValidConfig) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1});
+    auto result1 = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result1.is_ok());
     EXPECT_TRUE(mapper.validate());
 
-    mapper.configure_default({0, 1, 2, 3});
+    auto result2 = mapper.configure_default({0, 1, 2, 3});
+    ASSERT_TRUE(result2.is_ok());
     EXPECT_TRUE(mapper.validate());
 
-    mapper.configure_default({0, 1, 2});
+    auto result3 = mapper.configure_default({0, 1, 2});
+    ASSERT_TRUE(result3.is_ok());
     EXPECT_TRUE(mapper.validate());
 }
 
 
 /// @brief 测试空配置的验证
 TEST(PortPairMapperTest, ValidateEmptyConfig) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     EXPECT_TRUE(mapper.validate());
 }
@@ -361,9 +383,10 @@ TEST(PortPairMapperTest, ValidateEmptyConfig) {
 
 /// @brief 测试清除后配置的验证
 TEST(PortPairMapperTest, ValidateAfterClear) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1});
+    auto result = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result.is_ok());
     mapper.clear();
 
     EXPECT_TRUE(mapper.validate());
@@ -376,14 +399,15 @@ TEST(PortPairMapperTest, ValidateAfterClear) {
 
 /// @brief 测试 O(1) 查找性能
 TEST(PortPairMapperTest, O1LookupPerformance) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     // 配置所有可能的端口
     std::vector<common::port_id> ports;
     for (uint16_t i = 0; i < common::MAX_PORTS; ++i) {
         ports.push_back(i);
     }
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     // 快速查找验证（不应有明显延迟）
     for (uint16_t i = 0; i < common::MAX_PORTS; ++i) {
@@ -399,14 +423,15 @@ TEST(PortPairMapperTest, O1LookupPerformance) {
 
 /// @brief 测试最大端口数量配置
 TEST(PortPairMapperTest, MaxPortsConfiguration) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports;
     for (uint16_t i = 0; i < common::MAX_PORTS; ++i) {
         ports.push_back(i);
     }
 
-    EXPECT_NO_THROW(mapper.configure_default(ports));
+    auto result = mapper.configure_default(ports);
+    EXPECT_TRUE(result.is_ok());
     EXPECT_EQ(mapper.get_port_count(), common::MAX_PORTS);
     EXPECT_TRUE(mapper.validate());
 }
@@ -414,9 +439,10 @@ TEST(PortPairMapperTest, MaxPortsConfiguration) {
 
 /// @brief 测试端口 ID 为 0 的配置
 TEST(PortPairMapperTest, ZeroPortIdConfiguration) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0});
+    auto result = mapper.configure_default({0});
+    ASSERT_TRUE(result.is_ok());
 
     EXPECT_EQ(mapper.get_dst_port(0), 0);
 }
@@ -424,19 +450,22 @@ TEST(PortPairMapperTest, ZeroPortIdConfiguration) {
 
 /// @brief 测试连续重新配置
 TEST(PortPairMapperTest, RepeatedReconfiguration) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
-    mapper.configure_default({0, 1});
+    auto result1 = mapper.configure_default({0, 1});
+    ASSERT_TRUE(result1.is_ok());
     EXPECT_EQ(mapper.get_dst_port(0), 1);
     EXPECT_EQ(mapper.get_dst_port(1), 0);
 
-    mapper.configure_default({2, 3});
+    auto result2 = mapper.configure_default({2, 3});
+    ASSERT_TRUE(result2.is_ok());
     EXPECT_EQ(mapper.get_dst_port(0), common::INVALID_PORT_ID);
     EXPECT_EQ(mapper.get_dst_port(1), common::INVALID_PORT_ID);
     EXPECT_EQ(mapper.get_dst_port(2), 3);
     EXPECT_EQ(mapper.get_dst_port(3), 2);
 
-    mapper.configure_default({0, 1, 2, 3, 4});
+    auto result3 = mapper.configure_default({0, 1, 2, 3, 4});
+    ASSERT_TRUE(result3.is_ok());
     EXPECT_EQ(mapper.get_port_count(), 5);
     EXPECT_TRUE(mapper.validate());
 }
@@ -448,10 +477,11 @@ TEST(PortPairMapperTest, RepeatedReconfiguration) {
 
 /// @brief 测试双向映射一致性
 TEST(PortPairMapperTest, BidirectionalMappingConsistency) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 2, 3};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     // 验证双向映射
     for (const auto& port : ports) {
@@ -464,10 +494,11 @@ TEST(PortPairMapperTest, BidirectionalMappingConsistency) {
 
 /// @brief 测试奇数端口的双向映射一致性
 TEST(PortPairMapperTest, BidirectionalMappingOddPorts) {
-    PortPairMapper mapper;
+    CREATE_PORT_PAIR_MAPPER(mapper);
 
     std::vector<common::port_id> ports = {0, 1, 2};
-    mapper.configure_default(ports);
+    auto result = mapper.configure_default(ports);
+    ASSERT_TRUE(result.is_ok());
 
     // port0 ↔ port1 是双向的
     EXPECT_EQ(mapper.get_dst_port(0), 1);

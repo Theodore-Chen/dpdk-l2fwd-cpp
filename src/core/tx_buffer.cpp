@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 
 namespace l2fwd {
@@ -12,9 +13,51 @@ namespace core {
 // 构造函数和析构函数
 // ============================================================================
 
+common::result<void, TxBufferError> TxBuffer::create(
+    common::port_id port_id,
+    common::queue_id queue_id,
+    const TxBufferConfig& config,
+    TxBuffer& output) {
+
+    // 验证配置
+    if (!validate_config(config)) {
+        return common::result<void, TxBufferError>(TxBufferError::invalid_config);
+    }
+
+    // 验证端口 ID
+    if (port_id >= common::MAX_PORTS) {
+        return common::result<void, TxBufferError>(TxBufferError::invalid_port_id);
+    }
+
+    // 验证队列 ID
+    if (queue_id >= common::MAX_TX_QUEUES) {
+        return common::result<void, TxBufferError>(TxBufferError::invalid_queue_id);
+    }
+
+    // 所有验证通过，在 output 上直接构造
+    new (&output) TxBuffer(port_id, queue_id);
+
+    // 初始化成员变量
+    output.buffer_size_ = config.buffer_size;
+    output.flush_interval_cycles_ = config.flush_interval_cycles;
+
+    // 分配缓冲区内存
+    output.buffer_ = new struct rte_mbuf*[output.buffer_size_];
+
+    // 初始化缓冲区
+    for (uint16_t i = 0; i < output.buffer_size_; ++i) {
+        output.buffer_[i] = nullptr;
+    }
+
+    // 初始化时间戳
+    output.last_flush_timestamp_ = output.read_tsc();
+
+    return common::result<void, TxBufferError>();
+}
+
+
 TxBuffer::TxBuffer(common::port_id port_id,
-                   common::queue_id queue_id,
-                   const TxBufferConfig& config)
+                   common::queue_id queue_id)
     : port_id_(port_id),
       queue_id_(queue_id),
       buffer_size_(0),
@@ -24,37 +67,7 @@ TxBuffer::TxBuffer(common::port_id port_id,
       last_flush_timestamp_(0),
       total_tx_packets_(0),
       total_flush_count_(0) {
-    // 验证配置
-    if (!validate_config(config)) {
-        throw TxBufferException("Invalid TX buffer configuration");
-    }
-
-    // 验证端口 ID
-    if (!is_valid_port_id(port_id)) {
-        throw TxBufferException(
-            "Invalid port ID: " + std::to_string(port_id));
-    }
-
-    // 验证队列 ID
-    if (!is_valid_queue_id(queue_id)) {
-        throw TxBufferException(
-            "Invalid queue ID: " + std::to_string(queue_id));
-    }
-
-    // 保存配置
-    buffer_size_ = config.buffer_size;
-    flush_interval_cycles_ = config.flush_interval_cycles;
-
-    // 分配缓冲区内存
-    buffer_ = new struct rte_mbuf*[buffer_size_];
-
-    // 初始化缓冲区
-    for (uint16_t i = 0; i < buffer_size_; ++i) {
-        buffer_[i] = nullptr;
-    }
-
-    // 初始化时间戳
-    last_flush_timestamp_ = read_tsc();
+    // 默认构造，实际初始化在 create() 中完成
 }
 
 
@@ -190,14 +203,15 @@ uint64_t TxBuffer::get_flush_interval() const {
 }
 
 
-void TxBuffer::set_flush_interval(uint64_t interval_cycles) {
+common::result<void, TxBufferError>
+TxBuffer::set_flush_interval(uint64_t interval_cycles) {
     if (interval_cycles < MIN_FLUSH_INTERVAL_CYCLES ||
         interval_cycles > MAX_FLUSH_INTERVAL_CYCLES) {
-        throw TxBufferException(
-            "Flush interval out of range: " + std::to_string(interval_cycles));
+        return common::result<void, TxBufferError>(TxBufferError::invalid_flush_interval);
     }
 
     flush_interval_cycles_ = interval_cycles;
+    return common::result<void, TxBufferError>();
 }
 
 

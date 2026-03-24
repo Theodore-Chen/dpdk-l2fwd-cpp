@@ -5,7 +5,6 @@
 #include "core/lcore_queue_conf.hpp"
 
 #include <algorithm>
-#include <stdexcept>
 
 
 namespace l2fwd {
@@ -16,13 +15,15 @@ namespace core {
 // LcoreQueueConf 实现
 // ============================================================================
 
-void LcoreQueueConf::add_port(common::port_id port_id) {
+common::result<void, LcoreQueueConfError>
+LcoreQueueConf::add_port(common::port_id port_id) {
     if (is_full()) {
-        throw LcoreQueueConfException(
-            "lcore queue is full, cannot add more ports"
+        return common::result<void, LcoreQueueConfError>(
+            LcoreQueueConfError::queue_full
         );
     }
     rx_port_list.push_back(port_id);
+    return common::result<void, LcoreQueueConfError>();
 }
 
 
@@ -31,9 +32,9 @@ uint16_t LcoreQueueConf::get_port_count() const {
 }
 
 
-common::port_id LcoreQueueConf::get_port(uint16_t index) const {
+common::port_id LcoreQueueConf::get_port(uint16_t index) const noexcept {
     if (index >= rx_port_list.size()) {
-        throw std::out_of_range("port index out of range");
+        return common::INVALID_PORT_ID;
     }
     return rx_port_list[index];
 }
@@ -59,22 +60,26 @@ bool LcoreQueueConf::contains_port(common::port_id port_id) const {
 // LcoreQueueManager 实现
 // ============================================================================
 
-LcoreQueueManager::LcoreQueueManager()
-    : queues_per_lcore_(DEFAULT_RX_QUEUE_PER_LCORE),
-      lcore_confs_(common::MAX_PORTS) {
-    // DPDK RTE_MAX_LCORE 通常等于 RTE_MAX_ETHPORTS
-    // 这里使用 MAX_PORTS 作为初始容量
+common::result<void, LcoreQueueConfError>
+LcoreQueueManager::create(LcoreQueueManager& output) {
+    // 在 output 上使用 placement new 并初始化成员
+    new (&output) LcoreQueueManager();
+    // 手动初始化成员变量（因为 = default 不会初始化）
+    output.queues_per_lcore_ = DEFAULT_RX_QUEUE_PER_LCORE;
+    output.lcore_confs_.resize(common::MAX_PORTS);
+    return common::result<void, LcoreQueueConfError>();
 }
 
 
-void LcoreQueueManager::set_queues_per_lcore(uint16_t count) {
+common::result<void, LcoreQueueConfError>
+LcoreQueueManager::set_queues_per_lcore(uint16_t count) {
     if (count == 0 || count > MAX_RX_QUEUE_PER_LCORE) {
-        throw LcoreQueueConfException(
-            "queues_per_lcore must be between 1 and " +
-            std::to_string(MAX_RX_QUEUE_PER_LCORE)
+        return common::result<void, LcoreQueueConfError>(
+            LcoreQueueConfError::invalid_queues_per_lcore
         );
     }
     queues_per_lcore_ = count;
+    return common::result<void, LcoreQueueConfError>();
 }
 
 
@@ -99,8 +104,10 @@ uint16_t LcoreQueueManager::assign_ports(
             LcoreQueueConf& conf = lcore_confs_[current_lcore];
             if (conf.get_port_count() < queues_per_lcore_) {
                 // 找到有空间的 lcore
-                conf.add_port(ports[i]);
-                ++assigned_count;
+                auto result = conf.add_port(ports[i]);
+                if (result.is_ok()) {
+                    ++assigned_count;
+                }
                 break;
             }
             ++current_lcore;
@@ -123,25 +130,21 @@ void LcoreQueueManager::clear() {
 }
 
 
-const LcoreQueueConf& LcoreQueueManager::get_lcore_conf(
+const LcoreQueueConf* LcoreQueueManager::get_lcore_conf(
     common::lcore_id lcore_id) const {
 
     if (!is_valid_lcore_id(lcore_id)) {
-        throw LcoreQueueConfException(
-            "invalid lcore_id: " + std::to_string(lcore_id)
-        );
+        return nullptr;
     }
-    return lcore_confs_[lcore_id];
+    return &lcore_confs_[lcore_id];
 }
 
 
-LcoreQueueConf& LcoreQueueManager::get_lcore_conf(common::lcore_id lcore_id) {
+LcoreQueueConf* LcoreQueueManager::get_lcore_conf(common::lcore_id lcore_id) {
     if (!is_valid_lcore_id(lcore_id)) {
-        throw LcoreQueueConfException(
-            "invalid lcore_id: " + std::to_string(lcore_id)
-        );
+        return nullptr;
     }
-    return lcore_confs_[lcore_id];
+    return &lcore_confs_[lcore_id];
 }
 
 

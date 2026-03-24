@@ -11,34 +11,14 @@ namespace test {
 
 
 // ============================================================================
-// 测试辅助类和函数
+// 测试辅助宏
 // ============================================================================
 
-/// @brief 测试用的 DPDK 函数模拟
-class MockRteEthdevTx {
-public:
-    static inline uint16_t mock_tx_burst_count = 0;
-    static inline uint16_t mock_tx_burst_result = 0;
-    static inline struct rte_mbuf* mock_tx_pkts[512];
-    static inline uint16_t mock_tx_nb_pkts = 0;
-    static inline common::port_id mock_last_port_id = 0;
-    static inline common::queue_id mock_last_queue_id = 0;
-
-    static void reset() {
-        mock_tx_burst_count = 0;
-        mock_tx_burst_result = 0;
-        mock_tx_nb_pkts = 0;
-        mock_last_port_id = 0;
-        mock_last_queue_id = 0;
-        for (std::size_t i = 0; i < 512; ++i) {
-            mock_tx_pkts[i] = nullptr;
-        }
-    }
-
-    static void setup_tx_burst(uint16_t result) {
-        mock_tx_burst_result = result;
-    }
-};
+/// @brief 辅助宏：创建 TxBuffer 实例
+#define CREATE_TX_BUFFER(var_name, port_id, queue_id, config) \
+    alignas(l2fwd::core::TxBuffer) unsigned char var_name##_storage[sizeof(l2fwd::core::TxBuffer)]; \
+    l2fwd::core::TxBuffer& var_name = *reinterpret_cast<l2fwd::core::TxBuffer*>(var_name##_storage); \
+    { auto _create_result = l2fwd::core::TxBuffer::create(port_id, queue_id, config, var_name); ASSERT_TRUE(_create_result.is_ok()); }
 
 
 // ============================================================================
@@ -61,7 +41,7 @@ TEST(TxBufferConfigTest, DefaultConstructor) {
 /// @brief 测试 TxBuffer 构造和析构
 TEST(TxBufferTest, ConstructorDestructor) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     EXPECT_EQ(tx_buffer.get_port_id(), static_cast<common::port_id>(0));
     EXPECT_EQ(tx_buffer.get_queue_id(), static_cast<common::queue_id>(0));
@@ -70,50 +50,52 @@ TEST(TxBufferTest, ConstructorDestructor) {
 }
 
 
-/// @brief 测试构造函数 - 无效端口 ID
-TEST(TxBufferTest, ConstructorInvalidPortId) {
+/// @brief 测试工厂方法 - 无效端口 ID
+TEST(TxBufferTest, CreateInvalidPortId) {
     TxBufferConfig config;
+    alignas(TxBuffer) unsigned char storage[sizeof(TxBuffer)];
+    TxBuffer& tx_buffer = *reinterpret_cast<TxBuffer*>(storage);
 
-    EXPECT_THROW(
-        TxBuffer tx_buffer(common::MAX_PORTS, 0, config),
-        l2fwd::core::TxBufferException
-    );
+    auto result = TxBuffer::create(common::MAX_PORTS, 0, config, tx_buffer);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), TxBufferError::invalid_port_id);
 }
 
 
-/// @brief 测试构造函数 - 无效队列 ID
-TEST(TxBufferTest, ConstructorInvalidQueueId) {
+/// @brief 测试工厂方法 - 无效队列 ID
+TEST(TxBufferTest, CreateInvalidQueueId) {
     TxBufferConfig config;
+    alignas(TxBuffer) unsigned char storage[sizeof(TxBuffer)];
+    TxBuffer& tx_buffer = *reinterpret_cast<TxBuffer*>(storage);
 
-    EXPECT_THROW(
-        TxBuffer tx_buffer(0, common::MAX_TX_QUEUES, config),
-        l2fwd::core::TxBufferException
-    );
+    auto result = TxBuffer::create(0, common::MAX_TX_QUEUES, config, tx_buffer);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), TxBufferError::invalid_queue_id);
 }
 
 
-/// @brief 测试构造函数 - 无效缓冲区大小
-TEST(TxBufferTest, ConstructorInvalidBufferSize) {
+/// @brief 测试工厂方法 - 无效缓冲区大小
+TEST(TxBufferTest, CreateInvalidBufferSize) {
     TxBufferConfig config;
+    alignas(TxBuffer) unsigned char storage[sizeof(TxBuffer)];
+    TxBuffer& tx_buffer = *reinterpret_cast<TxBuffer*>(storage);
+
     config.buffer_size = 0;
-
-    EXPECT_THROW(
-        TxBuffer tx_buffer(0, 0, config),
-        l2fwd::core::TxBufferException
-    );
+    auto result1 = TxBuffer::create(0, 0, config, tx_buffer);
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), TxBufferError::invalid_config);
 
     config.buffer_size = 1000;  // 超过 MAX_TX_BUFFER_SIZE
-    EXPECT_THROW(
-        TxBuffer tx_buffer(0, 0, config),
-        l2fwd::core::TxBufferException
-    );
+    auto result2 = TxBuffer::create(0, 0, config, tx_buffer);
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), TxBufferError::invalid_config);
 }
 
 
 /// @brief 测试发送空指针
 TEST(TxBufferTest, SendNullPointer) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     EXPECT_EQ(tx_buffer.send(static_cast<struct rte_mbuf*>(nullptr)), false);
     EXPECT_EQ(tx_buffer.send(static_cast<struct rte_mbuf**>(nullptr), 1), 0);
@@ -124,7 +106,7 @@ TEST(TxBufferTest, SendNullPointer) {
 /// @brief 测试发送零个数据包
 TEST(TxBufferTest, SendZeroPackets) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     struct rte_mbuf* pkts[1] = {nullptr};
     EXPECT_EQ(tx_buffer.send(pkts, 0), 0);
@@ -134,7 +116,7 @@ TEST(TxBufferTest, SendZeroPackets) {
 /// @brief 测试获取缓冲区数量
 TEST(TxBufferTest, GetCount) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     EXPECT_EQ(tx_buffer.get_count(), static_cast<uint16_t>(0));
 }
@@ -143,7 +125,7 @@ TEST(TxBufferTest, GetCount) {
 /// @brief 测试获取端口和队列 ID
 TEST(TxBufferTest, GetPortQueueId) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(1, 2, config);
+    CREATE_TX_BUFFER(tx_buffer, 1, 2, config);
 
     EXPECT_EQ(tx_buffer.get_port_id(), static_cast<common::port_id>(1));
     EXPECT_EQ(tx_buffer.get_queue_id(), static_cast<common::queue_id>(2));
@@ -154,7 +136,7 @@ TEST(TxBufferTest, GetPortQueueId) {
 TEST(TxBufferTest, GetBufferSize) {
     TxBufferConfig config;
     config.buffer_size = 64;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     EXPECT_EQ(tx_buffer.get_buffer_size(), static_cast<uint16_t>(64));
 }
@@ -164,7 +146,7 @@ TEST(TxBufferTest, GetBufferSize) {
 TEST(TxBufferTest, GetFlushInterval) {
     TxBufferConfig config;
     config.flush_interval_cycles = 5000;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     EXPECT_EQ(tx_buffer.get_flush_interval(), static_cast<uint64_t>(5000));
 }
@@ -173,9 +155,10 @@ TEST(TxBufferTest, GetFlushInterval) {
 /// @brief 测试设置刷新间隔
 TEST(TxBufferTest, SetFlushInterval) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
-    tx_buffer.set_flush_interval(10000);
+    auto result = tx_buffer.set_flush_interval(10000);
+    ASSERT_TRUE(result.is_ok());
     EXPECT_EQ(tx_buffer.get_flush_interval(), static_cast<uint64_t>(10000));
 }
 
@@ -183,17 +166,15 @@ TEST(TxBufferTest, SetFlushInterval) {
 /// @brief 测试设置无效刷新间隔
 TEST(TxBufferTest, SetFlushIntervalInvalid) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
-    EXPECT_THROW(
-        tx_buffer.set_flush_interval(50),  // 小于 MIN_FLUSH_INTERVAL_CYCLES
-        l2fwd::core::TxBufferException
-    );
+    auto result1 = tx_buffer.set_flush_interval(50);  // 小于 MIN_FLUSH_INTERVAL_CYCLES
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), TxBufferError::invalid_flush_interval);
 
-    EXPECT_THROW(
-        tx_buffer.set_flush_interval(400000000),  // 大于 MAX_FLUSH_INTERVAL_CYCLES
-        l2fwd::core::TxBufferException
-    );
+    auto result2 = tx_buffer.set_flush_interval(400000000);  // 大于 MAX_FLUSH_INTERVAL_CYCLES
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), TxBufferError::invalid_flush_interval);
 }
 
 
@@ -201,7 +182,7 @@ TEST(TxBufferTest, SetFlushIntervalInvalid) {
 TEST(TxBufferTest, GetStatus) {
     TxBufferConfig config;
     config.buffer_size = 64;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     TxBufferStatus status = tx_buffer.get_status();
 
@@ -220,7 +201,7 @@ TEST(TxBufferTest, GetStatus) {
 /// @brief 测试清空缓冲区
 TEST(TxBufferTest, Clear) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     tx_buffer.clear();
 
@@ -235,7 +216,7 @@ TEST(TxBufferTest, Clear) {
 /// @brief 测试重置统计信息
 TEST(TxBufferTest, ResetStats) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     tx_buffer.reset_stats();
 
@@ -248,7 +229,7 @@ TEST(TxBufferTest, ResetStats) {
 /// @brief 测试刷新空缓冲区
 TEST(TxBufferTest, FlushEmpty) {
     TxBufferConfig config;
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     uint16_t nb_tx = tx_buffer.flush();
 
@@ -288,7 +269,7 @@ TEST(TxBufferTest, NeedsFlush) {
     TxBufferConfig config;
     // 使用足够大的间隔（在有效范围内），确保刚创建时不需要刷新
     config.flush_interval_cycles = 200000000;  // 2亿周期，在有效范围内
-    TxBuffer tx_buffer(0, 0, config);
+    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     // 刚创建，不需要刷新
     EXPECT_FALSE(tx_buffer.needs_flush());
@@ -318,4 +299,3 @@ TEST(TxBufferStatusTest, DefaultConstructor) {
 } // namespace test
 } // namespace core
 } // namespace l2fwd
-

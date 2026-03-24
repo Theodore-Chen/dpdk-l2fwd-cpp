@@ -8,12 +8,12 @@
 
 #include <array>
 #include <cstdint>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
+#include "common/result.hpp"
 
 
 namespace l2fwd {
@@ -21,14 +21,15 @@ namespace core {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief 端口对映射配置异常
-class PortPairMapperException : public std::runtime_error {
-public:
-    explicit PortPairMapperException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief 端口对映射配置错误类型
+enum class PortPairMapperError {
+    /// @brief 端口列表为空
+    empty_port_list,
+    /// @brief 端口 ID 超出最大值
+    port_id_exceeds_max
 };
 
 
@@ -52,15 +53,16 @@ public:
 /// 使用示例：
 /// @code
 /// // 创建映射器
-/// l2fwd::core::PortPairMapper mapper;
+/// auto mapper = l2fwd::core::PortPairMapper::create();
 ///
 /// // 配置默认映射
 /// std::vector<l2fwd::common::port_id> ports = {0, 1, 2, 3};
-/// mapper.configure_default(ports);
+/// auto result = mapper->configure_default(ports);
+/// if (result.is_err()) { /* 处理错误 */ }
 ///
 /// // 查找目标端口
-/// l2fwd::common::port_id dst = mapper.get_dst_port(0);  // 返回 1
-/// l2fwd::common::port_id dst = mapper.get_dst_port(1);  // 返回 0
+/// l2fwd::common::port_id dst = mapper->get_dst_port(0);  // 返回 1
+/// l2fwd::common::port_id dst = mapper->get_dst_port(1);  // 返回 0
 /// @endcode
 class PortPairMapper {
 public:
@@ -68,8 +70,10 @@ public:
     // 构造函数和析构函数
     // ========================================================================
 
-    /// @brief 构造函数
-    PortPairMapper();
+    /// @brief 工厂方法：创建映射器实例
+    /// @param output 输出参数，成功时写入创建的映射器
+    /// @return 成功返回 ok()，失败返回错误
+    static common::result<void, PortPairMapperError> create(PortPairMapper& output);
 
     /// @brief 禁止拷贝
     PortPairMapper(const PortPairMapper&) = delete;
@@ -98,9 +102,9 @@ public:
     /// - 如果端口数量为奇数，最后一个端口映射到第一个端口
     ///
     /// @param ports 端口 ID 列表
-    /// @throws PortPairMapperException 端口数量不足（至少需要 1 个）
-    /// @throws PortPairMapperException 端口 ID 无效
-    void configure_default(const std::vector<common::port_id>& ports);
+    /// @return 成功返回 ok()，失败返回错误
+    common::result<void, PortPairMapperError>
+        configure_default(const std::vector<common::port_id>& ports);
 
 
     // ========================================================================
@@ -146,6 +150,14 @@ public:
 
 
 private:
+    // ========================================================================
+    // 构造函数（私有，使用工厂方法）
+    // ========================================================================
+
+    /// @brief 私有默认构造函数
+    PortPairMapper() = default;
+
+
     // ========================================================================
     // 成员变量
     // ========================================================================

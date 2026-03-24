@@ -13,11 +13,14 @@ namespace core {
 // 构造函数
 // ============================================================================
 
-PortPairMapper::PortPairMapper()
-    : dst_ports_(),
-      port_count_(0) {
-    // 初始化所有端口为无效值
-    dst_ports_.fill(common::INVALID_PORT_ID);
+common::result<void, PortPairMapperError>
+PortPairMapper::create(PortPairMapper& output) {
+    // 在 output 上使用 placement new 并初始化成员
+    new (&output) PortPairMapper();
+    // 手动初始化成员变量
+    output.dst_ports_.fill(common::INVALID_PORT_ID);
+    output.port_count_ = 0;
+    return common::result<void, PortPairMapperError>();
 }
 
 
@@ -25,20 +28,20 @@ PortPairMapper::PortPairMapper()
 // 配置方法
 // ============================================================================
 
-void PortPairMapper::configure_default(const std::vector<common::port_id>& ports) {
+common::result<void, PortPairMapperError>
+PortPairMapper::configure_default(const std::vector<common::port_id>& ports) {
     // 验证端口数量
     if (ports.empty()) {
-        throw PortPairMapperException(
-            "Port list is empty, at least 1 port required"
+        return common::result<void, PortPairMapperError>(
+            PortPairMapperError::empty_port_list
         );
     }
 
     // 验证所有端口 ID 有效
     for (const auto& port_id : ports) {
         if (port_id >= common::MAX_PORTS) {
-            throw PortPairMapperException(
-                "Port ID " + std::to_string(port_id) + " exceeds MAX_PORTS (" +
-                std::to_string(common::MAX_PORTS) + ")"
+            return common::result<void, PortPairMapperError>(
+                PortPairMapperError::port_id_exceeds_max
             );
         }
     }
@@ -68,6 +71,8 @@ void PortPairMapper::configure_default(const std::vector<common::port_id>& ports
         }
         // 奇数索引在前一次迭代中已经处理
     }
+
+    return common::result<void, PortPairMapperError>();
 }
 
 
