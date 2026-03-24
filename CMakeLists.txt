@@ -48,6 +48,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     )
 endif()
 
+# 异常禁用选项（仅对主应用有效，测试仍需异常支持）
+if(L2FWD_DISABLE_EXCEPTIONS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(STATUS "禁用 C++ 异常: -fno-exceptions")
+    # 存储选项供后续目标使用
+    set(L2FWD_NO_EXCEPTION_FLAG "-fno-exceptions")
+else()
+    set(L2FWD_NO_EXCEPTION_FLAG "")
+endif()
+
 # Release 模式优化选项
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -DNDEBUG")
 
@@ -201,6 +210,7 @@ if(COMMON_SOURCES)
     target_compile_options(l2fwd_common
         PRIVATE
             -march=native
+            ${L2FWD_NO_EXCEPTION_FLAG}
     )
 endif()
 
@@ -215,6 +225,14 @@ target_link_libraries(l2fwd
     PRIVATE
         l2fwd_common
 )
+
+# 为主应用添加禁用异常选项（测试目标不受影响）
+if(L2FWD_DISABLE_EXCEPTIONS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(l2fwd
+        PRIVATE
+            ${L2FWD_NO_EXCEPTION_FLAG}
+    )
+endif()
 
 # 安装规则
 # ==============================================================================
