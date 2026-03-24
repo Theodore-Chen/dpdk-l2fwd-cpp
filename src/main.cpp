@@ -19,7 +19,6 @@
 #include "core/lcore_queue_conf.hpp"
 #include "core/mempool_manager.hpp"
 #include "core/port_manager.hpp"
-#include "core/port_pair_mapper.hpp"
 #include "core/tx_buffer.hpp"
 #include "dpdk/eal_init.hpp"
 #include "forwarding/l2fwd_main_loop.hpp"
@@ -222,11 +221,7 @@ int main(int argc, char* argv[]) {
             return EXIT_CODE_PORT_ERROR;
         }
 
-        // 8. 配置端口对映射
-        l2fwd::core::PortPairMapper port_mapper;
-        port_mapper.configure_default(port_ids);
-
-        // 9. 分配端口到 lcore
+        // 8. 分配端口到 lcore
         l2fwd::core::LcoreQueueManager queue_manager;
         queue_manager.set_queues_per_lcore(app_ctx.queues_per_lcore);
         queue_manager.assign_ports(port_ids);
@@ -240,7 +235,7 @@ int main(int argc, char* argv[]) {
         }
         L2FWD_LOG_INFO("配置了 %zu 个 lcore", configured_lcores.size());
 
-        // 10. 创建 TX 缓冲区和主循环
+        // 9. 创建 TX 缓冲区和主循环
         const l2fwd::core::LcoreQueueConf& lcore_conf =
             queue_manager.get_lcore_conf(configured_lcores[0]);
 
@@ -264,7 +259,7 @@ int main(int argc, char* argv[]) {
 
         L2FWD_LOG_INFO("%s", "主循环配置完成");
 
-        // 11. 启动转发任务
+        // 10. 启动转发任务
         l2fwd::core::LcoreScheduler scheduler;
         ForwardTaskContext forward_ctx;
         forward_ctx.main_loop = &main_loop;
@@ -277,13 +272,13 @@ int main(int argc, char* argv[]) {
             return EXIT_CODE_OTHER_ERROR;
         }
 
-        // 12. 主循环：等待关闭信号
+        // 11. 主循环：等待关闭信号
         L2FWD_LOG_INFO("%s", "主循环启动，等待关闭信号...");
         while (!signal_handler.is_shutdown_requested()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(STATS_INTERVAL_MS));
         }
 
-        // 13. 优雅关闭
+        // 12. 优雅关闭
         L2FWD_LOG_INFO("%s", "收到关闭信号，开始优雅关闭...");
         l2fwd::forwarding::L2fwdMainLoop::set_force_quit(true);
         scheduler.wait_all_workers();
