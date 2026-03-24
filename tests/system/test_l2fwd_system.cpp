@@ -295,17 +295,14 @@ int run_all_tests() {
     };
 
     l2fwd::dpdk::EalInitializer* eal = nullptr;
-    try {
-        eal = new l2fwd::dpdk::EalInitializer(eal_args);
-        if (!eal->is_initialized()) {
-            std::cout << "错误: EAL 初始化失败，无法继续测试\n";
-            return TEST_FAIL;
-        }
-        std::cout << "\nEAL 初始化成功，开始测试...\n";
-    } catch (const std::exception& e) {
-        std::cout << "EAL 初始化异常: " << e.what() << "\n";
+    auto eal_result = l2fwd::dpdk::EalInitializer::create(eal_args);
+    if (eal_result.is_err()) {
+        std::cout << "错误: EAL 初始化失败: "
+                  << l2fwd::dpdk::get_error_message(eal_result.unwrap_err()) << "\n";
         return TEST_FAIL;
     }
+    eal = new l2fwd::dpdk::EalInitializer(std::move(eal_result).unwrap());
+    std::cout << "\nEAL 初始化成功，开始测试...\n";
 
     // 运行所有测试
     int passed = 0;

@@ -2,9 +2,10 @@
 #define L2FWD_DPDK_EAL_INIT_HPP
 
 
-#include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "common/result.hpp"
 
 
 // DPDK EAL 头文件
@@ -18,15 +19,35 @@ namespace dpdk {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief EAL 初始化异常
-class EalException : public std::runtime_error {
-public:
-    explicit EalException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief EAL 初始化错误类型
+enum class EalError {
+    /// EAL 已经初始化
+    already_initialized,
+    /// 参数列表为空
+    empty_args,
+    /// EAL 初始化失败
+    init_failed,
 };
+
+
+/// @brief 获取 EAL 错误描述
+/// @param error 错误类型
+/// @return 错误描述字符串
+inline const char* get_error_message(EalError error) noexcept {
+    switch (error) {
+        case EalError::already_initialized:
+            return "EAL 已经初始化，不能重复初始化";
+        case EalError::empty_args:
+            return "EAL 参数列表不能为空";
+        case EalError::init_failed:
+            return "EAL 初始化失败";
+        default:
+            return "未知错误";
+    }
+}
 
 
 // ============================================================================
@@ -45,21 +66,26 @@ public:
 /// 使用示例：
 /// @code
 /// // 使用默认参数初始化
-/// {
-///     l2fwd::dpdk::EalInitializer eal;
-///     // EAL 已初始化
-/// } // 析构时自动清理
+/// auto result = l2fwd::dpdk::EalInitializer::create();
+/// if (result.is_err()) {
+///     // 处理错误
+///     return;
+/// }
+/// l2fwd::dpdk::EalInitializer eal = std::move(result).unwrap();
 ///
 /// // 使用自定义参数初始化
-/// {
-///     std::vector<std::string> args = {
-///         "program_name",
-///         "-c", "0xf",       // 使用 core 0-3
-///         "-n", "4",         // 4 个内存通道
-///         "--proc-type", "auto"
-///     };
-///     l2fwd::dpdk::EalInitializer eal(args);
+/// std::vector<std::string> args = {
+///     "program_name",
+///     "-c", "0xf",       // 使用 core 0-3
+///     "-n", "4",         // 4 个内存通道
+///     "--proc-type", "auto"
+/// };
+/// auto result = l2fwd::dpdk::EalInitializer::create(args);
+/// if (result.is_err()) {
+///     // 处理错误
+///     return;
 /// }
+/// l2fwd::dpdk::EalInitializer eal = std::move(result).unwrap();
 /// @endcode
 class EalInitializer {
 public:
@@ -67,21 +93,8 @@ public:
     // 构造函数和析构函数
     // ========================================================================
 
-    /// @brief 默认构造函数
-    /// 使用默认 EAL 参数初始化：
-    /// - 程序名设为 "l2fwd"
-    /// - 核心掩码设为 0x1（使用 core 0）
-    /// - 内存通道数设为 1
-    /// @throws EalException EAL 初始化失败
-    /// @throws EalException EAL 已经初始化
-    EalInitializer();
-
-    /// @brief 使用自定义参数构造
-    /// @param args EAL 参数列表（第一个元素应为程序名）
-    /// @throws EalException EAL 初始化失败
-    /// @throws EalException EAL 已经初始化
-    /// @throws EalException 参数无效
-    explicit EalInitializer(const std::vector<std::string>& args);
+    /// @brief 默认构造函数（已删除，使用 create() 工厂方法）
+    EalInitializer() = delete;
 
     /// @brief 禁止拷贝
     EalInitializer(const EalInitializer&) = delete;
@@ -89,8 +102,8 @@ public:
     /// @brief 禁止拷贝赋值
     EalInitializer& operator=(const EalInitializer&) = delete;
 
-    /// @brief 禁止移动
-    EalInitializer(EalInitializer&&) = delete;
+    /// @brief 移动构造函数
+    EalInitializer(EalInitializer&&) noexcept;
 
     /// @brief 禁止移动赋值
     EalInitializer& operator=(EalInitializer&&) = delete;
@@ -98,6 +111,25 @@ public:
     /// @brief 析构函数
     /// 自动调用 rte_eal_cleanup 清理资源
     ~EalInitializer();
+
+
+    // ========================================================================
+    // 工厂方法
+    // ========================================================================
+
+    /// @brief 使用默认参数创建 EalInitializer
+    /// 使用默认 EAL 参数：
+    /// - 程序名设为 "l2fwd"
+    /// - 核心掩码设为 0x1（使用 core 0）
+    /// - 内存通道数设为 1
+    /// @return 成功返回 EalInitializer，失败返回 EalError
+    static l2fwd::common::result<EalInitializer, EalError> create();
+
+    /// @brief 使用自定义参数创建 EalInitializer
+    /// @param args EAL 参数列表（第一个元素应为程序名）
+    /// @return 成功返回 EalInitializer，失败返回 EalError
+    static l2fwd::common::result<EalInitializer, EalError> create(
+        const std::vector<std::string>& args);
 
 
     // ========================================================================
@@ -129,12 +161,23 @@ public:
 
 private:
     // ========================================================================
+    // 私有构造函数（仅由工厂方法使用）
+    // ========================================================================
+
+    /// @brief 私有构造函数
+    /// @param args EAL 参数列表
+    explicit EalInitializer(const std::vector<std::string>& args);
+
+
+    // ========================================================================
     // 内部初始化方法
     // ========================================================================
 
     /// @brief 内部初始化实现
     /// @param args EAL 参数列表
-    void initialize(const std::vector<std::string>& args);
+    /// @return 成功返回 void，失败返回 EalError
+    l2fwd::common::result<void, EalError> initialize(
+        const std::vector<std::string>& args);
 
     /// @brief 转换字符串参数为 C 风格参数数组
     /// @param args 字符串参数列表

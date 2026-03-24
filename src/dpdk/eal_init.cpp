@@ -1,5 +1,6 @@
 #include "dpdk/eal_init.hpp"
 
+#include <cerrno>
 #include <cstring>
 #include <iostream>
 
@@ -36,35 +37,25 @@ namespace {
 // 构造函数和析构函数实现
 // ============================================================================
 
-EalInitializer::EalInitializer()
-    : initialized_(false),
-      argc_(0),
-      args_(),
-      argv_()
-{
-    // 构造默认参数
-    std::vector<std::string> default_args = {
-        DEFAULT_PROGRAM_NAME,
-        "-c", DEFAULT_CORE_MASK,
-        "-n", DEFAULT_MEMORY_CHANNELS,
-        "--proc-type", DEFAULT_PROC_TYPE
-    };
-
-    initialize(default_args);
-}
-
-
 EalInitializer::EalInitializer(const std::vector<std::string>& args)
     : initialized_(false),
       argc_(0),
-      args_(),
+      args_(args),
       argv_()
 {
-    if (args.empty()) {
-        throw EalException("EAL 参数列表不能为空");
-    }
+    // 私有构造函数，仅由工厂方法调用
+}
 
-    initialize(args);
+
+EalInitializer::EalInitializer(EalInitializer&& other) noexcept
+    : initialized_(other.initialized_),
+      argc_(other.argc_),
+      args_(std::move(other.args_)),
+      argv_(std::move(other.argv_))
+{
+    // 清空源对象，确保其析构时不会调用 cleanup
+    other.initialized_ = false;
+    other.argc_ = 0;
 }
 
 
@@ -73,6 +64,45 @@ EalInitializer::~EalInitializer() {
         rte_eal_cleanup();
         initialized_ = false;
     }
+}
+
+
+// ============================================================================
+// 工厂方法实现
+// ============================================================================
+
+common::result<EalInitializer, EalError> EalInitializer::create() {
+    // 构造默认参数
+    std::vector<std::string> default_args = {
+        DEFAULT_PROGRAM_NAME,
+        "-c", DEFAULT_CORE_MASK,
+        "-n", DEFAULT_MEMORY_CHANNELS,
+        "--proc-type", DEFAULT_PROC_TYPE
+    };
+
+    return create(default_args);
+}
+
+
+common::result<EalInitializer, EalError> EalInitializer::create(
+    const std::vector<std::string>& args) {
+
+    // 检查参数是否为空
+    if (args.empty()) {
+        return common::err<EalInitializer>(EalError::empty_args);
+    }
+
+    // 创建未初始化的对象
+    EalInitializer eal(args);
+
+    // 执行初始化
+    common::result<void, EalError> init_result = eal.initialize(args);
+    if (init_result.is_err()) {
+        EalError error = init_result.unwrap_err();
+        return common::err<EalInitializer, EalError>(std::move(error));
+    }
+
+    return common::ok<EalInitializer, EalError>(std::move(eal));
 }
 
 
@@ -116,17 +146,16 @@ bool EalInitializer::is_eal_global_initialized() {
 // 内部初始化方法实现
 // ============================================================================
 
-void EalInitializer::initialize(const std::vector<std::string>& args) {
+common::result<void, EalError> EalInitializer::initialize(
+    const std::vector<std::string>&) {
+
     // 检查是否已经初始化
     if (is_eal_global_initialized()) {
-        throw EalException("EAL 已经初始化，不能重复初始化");
+        return common::err<void>(EalError::already_initialized);
     }
 
-    // 保存参数副本
-    args_ = args;
-
     // 转换为 C 风格参数数组
-    // 注意：必须使用 args_ 而不是 args，因为 c_str() 返回的指针需要指向
+    // 注意：必须使用 args_ 而不是参数，因为 c_str() 返回的指针需要指向
     // 生命周期足够长的字符串（args_ 是成员变量，会一直存在）
     argv_ = convert_args(args_);
 
@@ -140,12 +169,12 @@ void EalInitializer::initialize(const std::vector<std::string>& args) {
     if (ret < 0) {
         // 获取可能的错误信息
         const char* error_msg = std::strerror(errno);
-        std::string error = "EAL 初始化失败";
+        std::cerr << "EAL 初始化失败";
         if (error_msg != nullptr) {
-            error += ": ";
-            error += error_msg;
+            std::cerr << ": " << error_msg;
         }
-        throw EalException(error);
+        std::cerr << std::endl;
+        return common::err<void>(EalError::init_failed);
     }
 
     // rte_eal_init 成功
@@ -155,6 +184,8 @@ void EalInitializer::initialize(const std::vector<std::string>& args) {
     std::cout << "EAL 初始化成功" << std::endl;
     std::cout << "  参数数量: " << argc_ << std::endl;
     std::cout << "  程序名: " << args_[0] << std::endl;
+
+    return common::ok<EalError>();
 }
 
 

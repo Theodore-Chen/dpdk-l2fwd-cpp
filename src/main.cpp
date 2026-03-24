@@ -202,11 +202,13 @@ int main(int argc, char* argv[]) {
                        app_config.stats_period);
 
         // 2. 初始化 EAL
-        l2fwd::dpdk::EalInitializer eal(app_config.eal_args);
-        if (!eal.is_initialized()) {
-            L2FWD_LOG_ERROR("%s", "EAL 初始化失败");
+        auto eal_result = l2fwd::dpdk::EalInitializer::create(app_config.eal_args);
+        if (eal_result.is_err()) {
+            const l2fwd::dpdk::EalError error = eal_result.unwrap_err();
+            L2FWD_LOG_ERROR("EAL 初始化失败: %s", l2fwd::dpdk::get_error_message(error));
             return EXIT_CODE_EAL_INIT_ERROR;
         }
+        l2fwd::dpdk::EalInitializer eal = std::move(eal_result).unwrap();
         L2FWD_LOG_INFO("EAL 初始化成功: %d lcores available", rte_lcore_count());
 
         // 3. 初始化信号处理
