@@ -214,10 +214,11 @@ int main(int argc, char* argv[]) {
         // 3. 初始化信号处理
         l2fwd::signal::SignalHandler& signal_handler =
             l2fwd::signal::SignalHandler::instance();
-        try {
-            signal_handler.init();
-        } catch (const l2fwd::signal::SignalException& e) {
-            L2FWD_LOG_ERROR("信号处理器初始化失败: %s", e.what());
+        auto signal_result = signal_handler.init();
+        if (signal_result.is_err()) {
+            const l2fwd::signal::SignalError error = signal_result.unwrap_err();
+            L2FWD_LOG_ERROR("信号处理器初始化失败: %s",
+                           l2fwd::signal::SignalHandler::get_error_message(error).c_str());
             return EXIT_CODE_OTHER_ERROR;
         }
 

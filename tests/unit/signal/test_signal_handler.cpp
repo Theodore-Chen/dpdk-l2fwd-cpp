@@ -89,19 +89,22 @@ TEST_F(SignalHandlerTests, InitSignalHandler) {
         GTEST_SKIP() << "信号处理器已初始化，跳过初始化测试";
     }
 
-    EXPECT_NO_THROW(handler->init());
+    auto result = handler->init();
+    EXPECT_TRUE(result.is_ok());
     EXPECT_TRUE(handler->is_initialized());
 }
 
 
-TEST_F(SignalHandlerTests, DoubleInitThrows) {
+TEST_F(SignalHandlerTests, DoubleInitReturnsError) {
     // 如果未初始化，先初始化
     if (!handler->is_initialized()) {
         handler->init();
     }
 
-    // 第二次初始化应该抛出 l2fwd::signal::SignalException
-    EXPECT_THROW(handler->init(), l2fwd::signal::SignalException);
+    // 第二次初始化应该返回 AlreadyInitialized 错误
+    auto result = handler->init();
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), l2fwd::signal::SignalError::AlreadyInitialized);
 }
 
 
@@ -130,8 +133,8 @@ TEST_F(SignalHandlerTests, RegisterCallback) {
 TEST_F(SignalHandlerTests, RegisterMultipleCallbacks) {
     int counter = 0;
     uint64_t id1 = handler->register_callback([&counter](int) { counter++; });
-    uint64_t id2 = handler->register_callback([&counter](int) { counter++; });
-    uint64_t id3 = handler->register_callback([&counter](int) { counter++; });
+    uint64_t id2 = handler->register_callback([&counter](int) { counter += 10; });
+    uint64_t id3 = handler->register_callback([&counter](int) { counter += 100; });
 
     EXPECT_NE(id1, 0);
     EXPECT_NE(id2, 0);
@@ -322,29 +325,32 @@ TEST_F(SignalHandlerTests, SignalConstants) {
 
 
 // ============================================================================
-// 异常类型测试
+// 错误类型测试
 // ============================================================================
 
-TEST_F(SignalHandlerTests, ExceptionTypes) {
-    // SignalException 应该继承自 std::runtime_error
-    EXPECT_THROW(
-        throw l2fwd::signal::SignalException("test"),
-        std::runtime_error
-    );
+TEST_F(SignalHandlerTests, SignalErrorValues) {
+    // 验证错误枚举值存在
+    using Error = l2fwd::signal::SignalError;
 
-    EXPECT_THROW(
-        throw l2fwd::signal::SignalException("test"),
-        l2fwd::signal::SignalException
-    );
+    Error error1 = Error::AlreadyInitialized;
+    Error error2 = Error::SigintRegisterFailed;
+    Error error3 = Error::SigtermRegisterFailed;
+
+    EXPECT_TRUE((std::is_same<decltype(error1), Error>::value));
+    EXPECT_TRUE((std::is_same<decltype(error2), Error>::value));
+    EXPECT_TRUE((std::is_same<decltype(error3), Error>::value));
 }
 
 
-TEST_F(SignalHandlerTests, SignalExceptionMessage) {
-    try {
-        throw l2fwd::signal::SignalException("test error");
-    } catch (const l2fwd::signal::SignalException& e) {
-        EXPECT_STREQ(e.what(), "test error");
-    }
+TEST_F(SignalHandlerTests, GetErrorMessage) {
+    using Error = l2fwd::signal::SignalHandler;
+
+    EXPECT_EQ(Error::get_error_message(l2fwd::signal::SignalError::AlreadyInitialized),
+              "信号处理器已经初始化");
+    EXPECT_EQ(Error::get_error_message(l2fwd::signal::SignalError::SigintRegisterFailed),
+              "注册 SIGINT 信号处理失败");
+    EXPECT_EQ(Error::get_error_message(l2fwd::signal::SignalError::SigtermRegisterFailed),
+              "注册 SIGTERM 信号处理失败");
 }
 
 

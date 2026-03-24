@@ -8,8 +8,9 @@
 #include <functional>
 #include <map>
 #include <mutex>
-#include <stdexcept>
 #include <string>
+
+#include "common/result.hpp"
 
 
 namespace l2fwd {
@@ -17,14 +18,17 @@ namespace signal {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief 信号处理异常
-class SignalException : public std::runtime_error {
-public:
-    explicit SignalException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief 信号处理错误类型
+enum class SignalError {
+    /// @brief 重复初始化
+    AlreadyInitialized,
+    /// @brief SIGINT 注册失败
+    SigintRegisterFailed,
+    /// @brief SIGTERM 注册失败
+    SigtermRegisterFailed,
 };
 
 
@@ -64,7 +68,8 @@ constexpr int SIGTERM_SIGNAL = 15;
 /// 使用示例：
 /// @code
 /// // 初始化信号处理
-/// l2fwd::signal::SignalHandler::instance().init();
+/// auto result = l2fwd::signal::SignalHandler::instance().init();
+/// if (result.is_err()) { /* 处理错误 */ }
 ///
 /// // 注册自定义回调
 /// l2fwd::signal::SignalHandler::instance().register_callback(
@@ -118,9 +123,8 @@ public:
 
     /// @brief 初始化信号处理器
     /// 注册 SIGINT 和 SIGTERM 信号处理函数
-    /// @throws SignalException 信号注册失败时抛出
-    /// @throws SignalException 重复初始化时抛出
-    void init();
+    /// @return 成功返回 Result<void, SignalError>，失败返回对应错误
+    l2fwd::common::result<void, SignalError> init();
 
     /// @brief 检查信号处理器是否已初始化
     /// @return true 已初始化，false 未初始化
@@ -180,6 +184,11 @@ public:
     /// @param signal_num 信号编号
     /// @return 信号名称字符串
     static std::string get_signal_name(int signal_num);
+
+    /// @brief 获取错误消息
+    /// @param error 错误类型
+    /// @return 错误消息字符串
+    static std::string get_error_message(SignalError error);
 
 
 private:

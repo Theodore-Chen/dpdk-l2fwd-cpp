@@ -7,6 +7,8 @@
 #include <vector>
 #include <errno.h>
 
+#include "common/result.hpp"
+
 
 namespace l2fwd {
 namespace signal {
@@ -71,11 +73,13 @@ SignalHandler& SignalHandler::instance() {
 // 初始化方法实现
 // ============================================================================
 
-void SignalHandler::init() {
+common::result<void, SignalError> SignalHandler::init() {
     std::lock_guard<std::mutex> lock(handler_mutex_);
 
     if (initialized_) {
-        throw SignalException("信号处理器已经初始化");
+        return common::err<void, SignalError>(
+            SignalError::AlreadyInitialized
+        );
     }
 
     // 设置新的信号处理动作
@@ -92,8 +96,8 @@ void SignalHandler::init() {
 
     // 注册 SIGINT 信号处理
     if (sigaction(SIGINT_SIGNAL, &sa, &old_sigint_action_) == -1) {
-        throw SignalException(
-            "注册 SIGINT 信号处理失败: " + std::string(std::strerror(errno))
+        return common::err<void, SignalError>(
+            SignalError::SigintRegisterFailed
         );
     }
 
@@ -101,12 +105,13 @@ void SignalHandler::init() {
     if (sigaction(SIGTERM_SIGNAL, &sa, &old_sigterm_action_) == -1) {
         // 恢复 SIGINT 的旧处理动作
         sigaction(SIGINT_SIGNAL, &old_sigint_action_, nullptr);
-        throw SignalException(
-            "注册 SIGTERM 信号处理失败: " + std::string(std::strerror(errno))
+        return common::err<void, SignalError>(
+            SignalError::SigtermRegisterFailed
         );
     }
 
     initialized_ = true;
+    return common::ok<SignalError>();
 }
 
 
@@ -207,6 +212,20 @@ std::string SignalHandler::get_signal_name(int signal_num) {
             return "SIGKILL";
         default:
             return "Unknown (" + std::to_string(signal_num) + ")";
+    }
+}
+
+
+std::string SignalHandler::get_error_message(SignalError error) {
+    switch (error) {
+        case SignalError::AlreadyInitialized:
+            return "信号处理器已经初始化";
+        case SignalError::SigintRegisterFailed:
+            return "注册 SIGINT 信号处理失败";
+        case SignalError::SigtermRegisterFailed:
+            return "注册 SIGTERM 信号处理失败";
+        default:
+            return "未知信号错误";
     }
 }
 
