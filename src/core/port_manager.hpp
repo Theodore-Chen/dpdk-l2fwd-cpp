@@ -184,53 +184,22 @@ struct LinkStatus {
 // 端口配置结构
 // ============================================================================
 
-/// @brief RX 队列配置
-struct RxQueueConfig {
+/// @brief 队列配置（RX/TX 通用）
+struct QueueConfig {
     /// @brief 队列描述符数量
     uint16_t nb_desc;
 
-    /// @brief 内存池指针
+    /// @brief 内存池指针（仅 RX 使用）
     struct rte_mempool* mempool;
 
     /// @brief 套接字 ID
     uint32_t socket_id;
 
-    /// @brief RX 缓存大小
-    uint16_t cache_size;
-
-    /// @brief 配置结构指针（可选的高级配置）
-    const struct rte_eth_rxconf* rx_conf;
-
     /// @brief 默认构造函数
-    RxQueueConfig()
-        : nb_desc(common::RX_DESC_PER_QUEUE),
+    QueueConfig()
+        : nb_desc(0),
           mempool(nullptr),
-          socket_id(0),
-          cache_size(32),
-          rx_conf(nullptr) {}
-};
-
-
-/// @brief TX 队列配置
-struct TxQueueConfig {
-    /// @brief 队列描述符数量
-    uint16_t nb_desc;
-
-    /// @brief 套接字 ID
-    uint32_t socket_id;
-
-    /// @brief TX 缓存大小
-    uint16_t cache_size;
-
-    /// @brief 配置结构指针（可选的高级配置）
-    const struct rte_eth_txconf* tx_conf;
-
-    /// @brief 默认构造函数
-    TxQueueConfig()
-        : nb_desc(common::TX_DESC_PER_QUEUE),
-          socket_id(0),
-          cache_size(32),
-          tx_conf(nullptr) {}
+          socket_id(0) {}
 };
 
 
@@ -269,39 +238,6 @@ struct PortManagerConfig {
 };
 
 
-/// @brief 端口状态信息
-struct PortStatus {
-    /// @brief 端口 ID
-    common::port_id port_id;
-
-    /// @brief 端口是否已初始化
-    bool initialized;
-
-    /// @brief 端口是否已启动
-    bool started;
-
-    /// @brief 链路是否启用
-    bool link_up;
-
-    /// @brief 链路速度（Mbps）
-    uint32_t link_speed;
-
-    /// @brief MAC 地址字符串
-    std::string mac_addr;
-
-    /// @brief promiscuous 模式是否启用
-    bool promiscuous_mode;
-
-    /// @brief 默认构造函数
-    PortStatus()
-        : port_id(common::INVALID_PORT_ID),
-          initialized(false),
-          started(false),
-          link_up(false),
-          link_speed(0),
-          mac_addr(""),
-          promiscuous_mode(false) {}
-};
 
 
 // ============================================================================
@@ -480,11 +416,6 @@ public:
     /// @return Result<LinkStatus, PortError> 成功返回链路状态，失败返回错误
     common::result<LinkStatus, PortError> get_link_status(common::port_id port_id) const;
 
-    /// @brief 获取指定端口的完整状态信息
-    /// @param port_id 端口 ID
-    /// @return Result<PortStatus, PortError> 成功返回端口状态，失败返回错误
-    common::result<PortStatus, PortError> get_port_status(common::port_id port_id) const;
-
 
     // ========================================================================
     // RX/TX 操作
@@ -580,20 +511,26 @@ private:
     /// @brief 设置 RX 队列
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
-    /// @param config RX 队列配置
+    /// @param nb_desc 描述符数量
+    /// @param mempool 内存池
+    /// @param socket_id 套接字 ID
     /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
     common::result<void, PortError> setup_rx_queue(common::port_id port_id,
                                                     common::queue_id queue_id,
-                                                    const RxQueueConfig& config);
+                                                    uint16_t nb_desc,
+                                                    struct rte_mempool* mempool,
+                                                    uint32_t socket_id);
 
     /// @brief 设置 TX 队列
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
-    /// @param config TX 队列配置
+    /// @param nb_desc 描述符数量
+    /// @param socket_id 套接字 ID
     /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
     common::result<void, PortError> setup_tx_queue(common::port_id port_id,
                                                     common::queue_id queue_id,
-                                                    const TxQueueConfig& config);
+                                                    uint16_t nb_desc,
+                                                    uint32_t socket_id);
 
 
     // ========================================================================

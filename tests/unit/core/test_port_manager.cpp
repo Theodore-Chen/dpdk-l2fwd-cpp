@@ -104,14 +104,6 @@ TEST(PortManagerTest, GetPortCount) {
 }
 
 
-/// @brief 测试获取不存在的端口信息
-TEST(PortManagerTest, GetPortStatusNotFound) {
-    PortManager manager;
-
-    auto result = manager.get_port_status(0);
-    EXPECT_TRUE(result.is_err());
-    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
-}
 
 
 /// @brief 测试获取不存在的端口 MAC 地址
@@ -284,24 +276,6 @@ TEST(PortManagerConfigTest, DefaultConstructor) {
     EXPECT_EQ(config.tx_desc_count, common::TX_DESC_PER_QUEUE);
     EXPECT_EQ(config.link_up_timeout_ms, static_cast<uint32_t>(10000));
     EXPECT_FALSE(config.promiscuous_enabled);
-}
-
-
-// ============================================================================
-// PortStatus 测试
-// ============================================================================
-
-/// @brief 测试 PortStatus 默认构造
-TEST(PortStatusTest, DefaultConstructor) {
-    PortStatus status;
-
-    EXPECT_EQ(status.port_id, common::INVALID_PORT_ID);
-    EXPECT_FALSE(status.initialized);
-    EXPECT_FALSE(status.started);
-    EXPECT_FALSE(status.link_up);
-    EXPECT_EQ(status.link_speed, 0);
-    EXPECT_TRUE(status.mac_addr.empty());
-    EXPECT_FALSE(status.promiscuous_mode);
 }
 
 

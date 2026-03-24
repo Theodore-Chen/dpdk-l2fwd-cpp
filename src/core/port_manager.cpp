@@ -129,12 +129,9 @@ common::result<void, PortError> PortManager::init_port(common::port_id port_id,
 
     // 设置 RX 队列
     for (uint16_t q = 0; q < config.nb_rx_queues; ++q) {
-        RxQueueConfig rx_cfg;
-        rx_cfg.nb_desc = config.rx_desc_count;
-        rx_cfg.mempool = mempool->get_raw_mempool();
-        rx_cfg.socket_id = mempool->get_socket_id();
-
-        auto rx_result = setup_rx_queue(port_id, q, rx_cfg);
+        auto rx_result = setup_rx_queue(port_id, q, config.rx_desc_count,
+                                        mempool->get_raw_mempool(),
+                                        mempool->get_socket_id());
         if (rx_result.is_err()) {
             port_states_[index] = PortState();
             return rx_result;
@@ -143,11 +140,8 @@ common::result<void, PortError> PortManager::init_port(common::port_id port_id,
 
     // 设置 TX 队列
     for (uint16_t q = 0; q < config.nb_tx_queues; ++q) {
-        TxQueueConfig tx_cfg;
-        tx_cfg.nb_desc = config.tx_desc_count;
-        tx_cfg.socket_id = mempool->get_socket_id();
-
-        auto tx_result = setup_tx_queue(port_id, q, tx_cfg);
+        auto tx_result = setup_tx_queue(port_id, q, config.tx_desc_count,
+                                        mempool->get_socket_id());
         if (tx_result.is_err()) {
             port_states_[index] = PortState();
             return tx_result;
@@ -358,44 +352,6 @@ common::result<LinkStatus, PortError> PortManager::get_link_status(common::port_
 }
 
 
-common::result<PortStatus, PortError> PortManager::get_port_status(common::port_id port_id) const {
-    if (!has_port(port_id)) {
-        return common::result<PortStatus, PortError>(PortError::port_not_found);
-    }
-
-    std::size_t index = port_id_to_index(port_id);
-    const PortState& state = port_states_[index];
-
-    PortStatus status;
-    status.port_id = port_id;
-    status.initialized = state.initialized;
-    status.started = state.started;
-    status.promiscuous_mode = state.promiscuous_enabled;
-
-    // 获取链路状态
-    auto link_result = get_link_status(port_id);
-    if (link_result.is_ok()) {
-        LinkStatus link_status = link_result.unwrap();
-        status.link_up = link_status.link_up;
-        status.link_speed = link_status.link_speed;
-    } else {
-        status.link_up = false;
-        status.link_speed = 0;
-    }
-
-    // 获取 MAC 地址
-    auto mac_result = get_mac_addr(port_id);
-    if (mac_result.is_ok()) {
-        MacAddr mac_addr = mac_result.unwrap();
-        status.mac_addr = mac_addr.to_string();
-    } else {
-        status.mac_addr = "";
-    }
-
-    return common::result<PortStatus, PortError>(status);
-}
-
-
 // ============================================================================
 // RX/TX 操作
 // ============================================================================
@@ -562,7 +518,9 @@ common::result<void, PortError> PortManager::configure_port(common::port_id port
 
 common::result<void, PortError> PortManager::setup_rx_queue(common::port_id port_id,
                                                              common::queue_id queue_id,
-                                                             const RxQueueConfig& config) {
+                                                             uint16_t nb_desc,
+                                                             struct rte_mempool* mempool,
+                                                             uint32_t socket_id) {
     std::size_t index = port_id_to_index(port_id);
     const PortState& state = port_states_[index];
 
@@ -574,31 +532,20 @@ common::result<void, PortError> PortManager::setup_rx_queue(common::port_id port
         return common::result<void, PortError>(PortError::invalid_queue_id);
     }
 
-    if (config.mempool == nullptr) {
+    if (mempool == nullptr) {
         return common::result<void, PortError>(PortError::null_mempool);
     }
 
-    // 准备 RX 配置
+    // 使用默认 RX 配置
     struct rte_eth_rxconf rx_conf;
     std::memset(&rx_conf, 0, sizeof(rx_conf));
-
-    if (config.rx_conf != nullptr) {
-        std::memcpy(&rx_conf, config.rx_conf, sizeof(rx_conf));
-    } else {
-        // 设置默认缓存大小
-        rx_conf.rx_thresh.pthresh = 8;
-        rx_conf.rx_thresh.hthresh = 8;
-        rx_conf.rx_thresh.wthresh = 4;
-        rx_conf.rx_free_thresh = 32;
-    }
+    rx_conf.rx_thresh.pthresh = 8;
+    rx_conf.rx_thresh.hthresh = 8;
+    rx_conf.rx_thresh.wthresh = 4;
+    rx_conf.rx_free_thresh = 32;
 
     // 设置 RX 队列
-    int ret = rte_eth_rx_queue_setup(port_id,
-                                      queue_id,
-                                      config.nb_desc,
-                                      config.socket_id,
-                                      &rx_conf,
-                                      config.mempool);
+    int ret = rte_eth_rx_queue_setup(port_id, queue_id, nb_desc, socket_id, &rx_conf, mempool);
 
     if (ret != 0) {
         return common::result<void, PortError>(PortError::rx_queue_setup_failed);
@@ -610,7 +557,8 @@ common::result<void, PortError> PortManager::setup_rx_queue(common::port_id port
 
 common::result<void, PortError> PortManager::setup_tx_queue(common::port_id port_id,
                                                              common::queue_id queue_id,
-                                                             const TxQueueConfig& config) {
+                                                             uint16_t nb_desc,
+                                                             uint32_t socket_id) {
     std::size_t index = port_id_to_index(port_id);
     const PortState& state = port_states_[index];
 
@@ -622,27 +570,17 @@ common::result<void, PortError> PortManager::setup_tx_queue(common::port_id port
         return common::result<void, PortError>(PortError::invalid_queue_id);
     }
 
-    // 准备 TX 配置
+    // 使用默认 TX 配置
     struct rte_eth_txconf tx_conf;
     std::memset(&tx_conf, 0, sizeof(tx_conf));
-
-    if (config.tx_conf != nullptr) {
-        std::memcpy(&tx_conf, config.tx_conf, sizeof(tx_conf));
-    } else {
-        // 设置默认缓存大小
-        tx_conf.tx_thresh.pthresh = 32;
-        tx_conf.tx_thresh.hthresh = 0;
-        tx_conf.tx_thresh.wthresh = 0;
-        tx_conf.tx_free_thresh = 32;
-        tx_conf.tx_rs_thresh = 32;
-    }
+    tx_conf.tx_thresh.pthresh = 32;
+    tx_conf.tx_thresh.hthresh = 0;
+    tx_conf.tx_thresh.wthresh = 0;
+    tx_conf.tx_free_thresh = 32;
+    tx_conf.tx_rs_thresh = 32;
 
     // 设置 TX 队列
-    int ret = rte_eth_tx_queue_setup(port_id,
-                                      queue_id,
-                                      config.nb_desc,
-                                      config.socket_id,
-                                      &tx_conf);
+    int ret = rte_eth_tx_queue_setup(port_id, queue_id, nb_desc, socket_id, &tx_conf);
 
     if (ret != 0) {
         return common::result<void, PortError>(PortError::tx_queue_setup_failed);
