@@ -98,7 +98,6 @@ L2fwdMainLoop::L2fwdMainLoop(IPortPairMapper& port_mapper,
       lcore_conf_(lcore_conf),
       tx_buffers_{},
       drain_tsc_(0),
-      timer_period_tsc_(0),
       stats_callback_(nullptr),
       mac_updating_enabled_(false),
       rx_pkts_(nullptr) {
@@ -131,18 +130,6 @@ void L2fwdMainLoop::set_tx_drain_interval_us(uint32_t interval_us) {
     // 转换为 TSC 周期
     uint64_t tsc_hz = rte_get_tsc_hz();
     drain_tsc_ = (tsc_hz + 1000000 - 1) / 1000000 * interval_us;
-}
-
-
-void L2fwdMainLoop::set_stats_period_us(uint64_t interval_us) {
-    if (interval_us == 0) {
-        timer_period_tsc_ = 0;
-        return;
-    }
-
-    // 转换为 TSC 周期
-    uint64_t tsc_hz = rte_get_tsc_hz();
-    timer_period_tsc_ = (tsc_hz + 1000000 - 1) / 1000000 * interval_us;
 }
 
 

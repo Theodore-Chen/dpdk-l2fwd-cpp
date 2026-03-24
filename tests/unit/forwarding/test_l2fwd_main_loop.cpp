@@ -142,24 +142,6 @@ TEST(L2fwdMainLoopTest, SetTxDrainInterval) {
 }
 
 
-/// @brief 测试设置统计打印间隔
-TEST(L2fwdMainLoopTest, SetStatsPeriod) {
-    std::vector<common::port_id> ports = {0, 1};
-    SimplePortPairMapper mapper(ports);
-
-    core::LcoreQueueConf conf;
-    conf.add_port(0);
-
-    L2fwdMainLoop main_loop(mapper, conf);
-
-    // 设置有效间隔
-    main_loop.set_stats_period_us(1000000);  // 1 秒
-    main_loop.set_stats_period_us(0);        // 禁用
-
-    SUCCEED();
-}
-
-
 /// @brief 测试设置统计打印回调
 TEST(L2fwdMainLoopTest, SetStatsCallback) {
     std::vector<common::port_id> ports = {0, 1};
