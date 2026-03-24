@@ -20,7 +20,7 @@ common::result<void, TxBufferError> TxBuffer::create(
     TxBuffer& output) {
 
     // 验证配置
-    if (!validate_config(config)) {
+    if (!validate_config(config.buffer_size, config.flush_interval_cycles)) {
         return common::result<void, TxBufferError>(TxBufferError::invalid_config);
     }
 
@@ -50,7 +50,7 @@ common::result<void, TxBufferError> TxBuffer::create(
     }
 
     // 初始化时间戳
-    output.last_flush_timestamp_ = output.read_tsc();
+    output.last_flush_timestamp_ = rte_rdtsc();
 
     return common::result<void, TxBufferError>();
 }
@@ -160,14 +160,14 @@ uint16_t TxBuffer::flush() noexcept {
     count_ = 0;
 
     // 更新刷新时间戳
-    last_flush_timestamp_ = read_tsc();
+    last_flush_timestamp_ = rte_rdtsc();
 
     return nb_tx;
 }
 
 
 bool TxBuffer::needs_flush() const noexcept {
-    common::cycle_count current_tsc = read_tsc();
+    common::cycle_count current_tsc = rte_rdtsc();
     common::cycle_count elapsed = current_tsc - last_flush_timestamp_;
 
     return elapsed >= flush_interval_cycles_;
@@ -183,26 +183,6 @@ uint16_t TxBuffer::get_count() const noexcept {
 // 控制面操作
 // ============================================================================
 
-common::port_id TxBuffer::get_port_id() const {
-    return port_id_;
-}
-
-
-common::queue_id TxBuffer::get_queue_id() const {
-    return queue_id_;
-}
-
-
-uint16_t TxBuffer::get_buffer_size() const {
-    return buffer_size_;
-}
-
-
-uint64_t TxBuffer::get_flush_interval() const {
-    return flush_interval_cycles_;
-}
-
-
 common::result<void, TxBufferError>
 TxBuffer::set_flush_interval(uint64_t interval_cycles) {
     if (interval_cycles < MIN_FLUSH_INTERVAL_CYCLES ||
@@ -212,22 +192,6 @@ TxBuffer::set_flush_interval(uint64_t interval_cycles) {
 
     flush_interval_cycles_ = interval_cycles;
     return common::result<void, TxBufferError>();
-}
-
-
-TxBufferStatus TxBuffer::get_status() const {
-    TxBufferStatus status;
-    status.port_id = port_id_;
-    status.queue_id = queue_id_;
-    status.buffer_size = buffer_size_;
-    status.current_count = count_;
-    status.is_empty = (count_ == 0);
-    status.is_full = (count_ >= buffer_size_);
-    status.last_flush_timestamp = last_flush_timestamp_;
-    status.total_tx_packets = total_tx_packets_;
-    status.total_flush_count = total_flush_count_;
-
-    return status;
 }
 
 
@@ -242,7 +206,7 @@ void TxBuffer::clear() {
     count_ = 0;
 
     // 更新刷新时间戳
-    last_flush_timestamp_ = read_tsc();
+    last_flush_timestamp_ = rte_rdtsc();
 }
 
 
@@ -250,38 +214,19 @@ void TxBuffer::clear() {
 // 静态工具函数
 // ============================================================================
 
-bool TxBuffer::validate_config(const TxBufferConfig& config) {
+bool TxBuffer::validate_config(uint16_t buffer_size, uint64_t flush_interval_cycles) {
     // 检查缓冲区大小
-    if (config.buffer_size == 0 || config.buffer_size > MAX_TX_BUFFER_SIZE) {
+    if (buffer_size == 0 || buffer_size > MAX_TX_BUFFER_SIZE) {
         return false;
     }
 
     // 检查刷新间隔
-    if (config.flush_interval_cycles < MIN_FLUSH_INTERVAL_CYCLES ||
-        config.flush_interval_cycles > MAX_FLUSH_INTERVAL_CYCLES) {
+    if (flush_interval_cycles < MIN_FLUSH_INTERVAL_CYCLES ||
+        flush_interval_cycles > MAX_FLUSH_INTERVAL_CYCLES) {
         return false;
     }
 
     return true;
-}
-
-
-// ============================================================================
-// 内部辅助方法
-// ============================================================================
-
-bool TxBuffer::is_valid_port_id(common::port_id port_id) const {
-    return port_id < common::MAX_PORTS;
-}
-
-
-bool TxBuffer::is_valid_queue_id(common::queue_id queue_id) const {
-    return queue_id < common::MAX_TX_QUEUES;
-}
-
-
-common::cycle_count TxBuffer::read_tsc() const {
-    return rte_rdtsc();
 }
 
 

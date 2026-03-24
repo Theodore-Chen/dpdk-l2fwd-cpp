@@ -178,26 +178,6 @@ TEST(TxBufferTest, SetFlushIntervalInvalid) {
 }
 
 
-/// @brief 测试获取状态信息
-TEST(TxBufferTest, GetStatus) {
-    TxBufferConfig config;
-    config.buffer_size = 64;
-    CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
-
-    TxBufferStatus status = tx_buffer.get_status();
-
-    EXPECT_EQ(status.port_id, static_cast<common::port_id>(0));
-    EXPECT_EQ(status.queue_id, static_cast<common::queue_id>(0));
-    EXPECT_EQ(status.buffer_size, static_cast<uint16_t>(64));
-    EXPECT_EQ(status.current_count, static_cast<uint16_t>(0));
-    EXPECT_TRUE(status.is_empty);
-    EXPECT_FALSE(status.is_full);
-    EXPECT_GE(status.last_flush_timestamp, static_cast<common::cycle_count>(0));
-    EXPECT_EQ(status.total_tx_packets, static_cast<common::packet_count>(0));
-    EXPECT_EQ(status.total_flush_count, static_cast<common::packet_count>(0));
-}
-
-
 /// @brief 测试清空缓冲区
 TEST(TxBufferTest, Clear) {
     TxBufferConfig config;
@@ -206,10 +186,6 @@ TEST(TxBufferTest, Clear) {
     tx_buffer.clear();
 
     EXPECT_EQ(tx_buffer.get_count(), static_cast<uint16_t>(0));
-
-    TxBufferStatus status = tx_buffer.get_status();
-    EXPECT_TRUE(status.is_empty);
-    EXPECT_FALSE(status.is_full);
 }
 
 
@@ -219,10 +195,6 @@ TEST(TxBufferTest, ResetStats) {
     CREATE_TX_BUFFER(tx_buffer, 0, 0, config);
 
     tx_buffer.reset_stats();
-
-    TxBufferStatus status = tx_buffer.get_status();
-    EXPECT_EQ(status.total_tx_packets, static_cast<common::packet_count>(0));
-    EXPECT_EQ(status.total_flush_count, static_cast<common::packet_count>(0));
 }
 
 
@@ -240,27 +212,16 @@ TEST(TxBufferTest, FlushEmpty) {
 
 /// @brief 测试配置验证
 TEST(TxBufferTest, ValidateConfig) {
-    TxBufferConfig config;
-
     // 有效配置
-    EXPECT_TRUE(TxBuffer::validate_config(config));
+    EXPECT_TRUE(TxBuffer::validate_config(32, 3000));
 
     // 无效缓冲区大小
-    config.buffer_size = 0;
-    EXPECT_FALSE(TxBuffer::validate_config(config));
-
-    config.buffer_size = 1000;  // 超过 MAX_TX_BUFFER_SIZE
-    EXPECT_FALSE(TxBuffer::validate_config(config));
-
-    // 恢复有效缓冲区大小
-    config.buffer_size = 32;
+    EXPECT_FALSE(TxBuffer::validate_config(0, 3000));
+    EXPECT_FALSE(TxBuffer::validate_config(1000, 3000));
 
     // 无效刷新间隔
-    config.flush_interval_cycles = 50;  // 小于 MIN_FLUSH_INTERVAL_CYCLES
-    EXPECT_FALSE(TxBuffer::validate_config(config));
-
-    config.flush_interval_cycles = 400000000;  // 大于 MAX_FLUSH_INTERVAL_CYCLES
-    EXPECT_FALSE(TxBuffer::validate_config(config));
+    EXPECT_FALSE(TxBuffer::validate_config(32, 50));
+    EXPECT_FALSE(TxBuffer::validate_config(32, 400000000));
 }
 
 
@@ -273,26 +234,6 @@ TEST(TxBufferTest, NeedsFlush) {
 
     // 刚创建，不需要刷新
     EXPECT_FALSE(tx_buffer.needs_flush());
-}
-
-
-// ============================================================================
-// TxBufferStatus 测试
-// ============================================================================
-
-/// @brief 测试 TxBufferStatus 默认构造
-TEST(TxBufferStatusTest, DefaultConstructor) {
-    TxBufferStatus status;
-
-    EXPECT_EQ(status.port_id, common::INVALID_PORT_ID);
-    EXPECT_EQ(status.queue_id, common::INVALID_QUEUE_ID);
-    EXPECT_EQ(status.buffer_size, static_cast<uint16_t>(0));
-    EXPECT_EQ(status.current_count, static_cast<uint16_t>(0));
-    EXPECT_TRUE(status.is_empty);
-    EXPECT_FALSE(status.is_full);
-    EXPECT_EQ(status.last_flush_timestamp, static_cast<common::cycle_count>(0));
-    EXPECT_EQ(status.total_tx_packets, static_cast<common::packet_count>(0));
-    EXPECT_EQ(status.total_flush_count, static_cast<common::packet_count>(0));
 }
 
 

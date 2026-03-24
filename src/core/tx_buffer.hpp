@@ -62,7 +62,7 @@ enum class TxBufferError {
 
 
 // ============================================================================
-// TX 缓冲区配置结构
+// TX 缓冲区配置和状态
 // ============================================================================
 
 /// @brief TX 缓冲区配置参数
@@ -77,53 +77,6 @@ struct TxBufferConfig {
     TxBufferConfig()
         : buffer_size(DEFAULT_TX_BUFFER_SIZE),
           flush_interval_cycles(DEFAULT_FLUSH_INTERVAL_CYCLES) {}
-};
-
-
-// ============================================================================
-// TX 缓冲区状态结构
-// ============================================================================
-
-/// @brief TX 缓冲区状态信息
-struct TxBufferStatus {
-    /// @brief 端口 ID
-    common::port_id port_id;
-
-    /// @brief 队列 ID
-    common::queue_id queue_id;
-
-    /// @brief 缓冲区大小
-    uint16_t buffer_size;
-
-    /// @brief 当前缓冲区中的数据包数量
-    uint16_t current_count;
-
-    /// @brief 缓冲区是否为空
-    bool is_empty;
-
-    /// @brief 缓冲区是否已满
-    bool is_full;
-
-    /// @brief 上次刷新的时间戳（TSC）
-    common::cycle_count last_flush_timestamp;
-
-    /// @brief 总发送数据包数量
-    common::packet_count total_tx_packets;
-
-    /// @brief 总刷新次数
-    common::packet_count total_flush_count;
-
-    /// @brief 默认构造函数
-    TxBufferStatus()
-        : port_id(common::INVALID_PORT_ID),
-          queue_id(common::INVALID_QUEUE_ID),
-          buffer_size(0),
-          current_count(0),
-          is_empty(true),
-          is_full(false),
-          last_flush_timestamp(0),
-          total_tx_packets(0),
-          total_flush_count(0) {}
 };
 
 
@@ -232,28 +185,24 @@ public:
 
     /// @brief 获取端口 ID
     /// @return 端口 ID
-    common::port_id get_port_id() const;
+    common::port_id get_port_id() const { return port_id_; }
 
     /// @brief 获取队列 ID
     /// @return 队列 ID
-    common::queue_id get_queue_id() const;
+    common::queue_id get_queue_id() const { return queue_id_; }
 
     /// @brief 获取缓冲区大小
     /// @return 缓冲区大小
-    uint16_t get_buffer_size() const;
+    uint16_t get_buffer_size() const { return buffer_size_; }
 
     /// @brief 获取定时刷新间隔
     /// @return 刷新间隔（TSC 周期）
-    uint64_t get_flush_interval() const;
+    uint64_t get_flush_interval() const { return flush_interval_cycles_; }
 
     /// @brief 设置定时刷新间隔
     /// @param interval_cycles 刷新间隔（TSC 周期）
     /// @return 成功返回 ok()，失败返回错误
     common::result<void, TxBufferError> set_flush_interval(uint64_t interval_cycles);
-
-    /// @brief 获取状态信息
-    /// @return 缓冲区状态信息
-    TxBufferStatus get_status() const;
 
     /// @brief 重置统计信息
     void reset_stats();
@@ -268,9 +217,10 @@ public:
     // ========================================================================
 
     /// @brief 验证缓冲区配置
-    /// @param config 缓冲区配置
+    /// @param buffer_size 缓冲区大小
+    /// @param flush_interval_cycles 刷新间隔
     /// @return true 有效，false 无效
-    static bool validate_config(const TxBufferConfig& config);
+    static bool validate_config(uint16_t buffer_size, uint64_t flush_interval_cycles);
 
 
 private:
@@ -281,25 +231,6 @@ private:
     /// @brief 私有构造函数
     TxBuffer(common::port_id port_id,
              common::queue_id queue_id);
-
-
-    // ========================================================================
-    // 内部辅助方法
-    // ========================================================================
-
-    /// @brief 检查端口 ID 是否有效
-    /// @param port_id 端口 ID
-    /// @return true 有效，false 无效
-    bool is_valid_port_id(common::port_id port_id) const;
-
-    /// @brief 检查队列 ID 是否有效
-    /// @param queue_id 队列 ID
-    /// @return true 有效，false 无效
-    bool is_valid_queue_id(common::queue_id queue_id) const;
-
-    /// @brief 读取当前 TSC
-    /// @return 当前 TSC 值
-    common::cycle_count read_tsc() const;
 
 
     // ========================================================================
