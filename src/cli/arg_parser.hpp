@@ -5,7 +5,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <stdexcept>
+
+#include "common/result.hpp"
 
 
 namespace l2fwd {
@@ -13,14 +14,31 @@ namespace cli {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief 参数解析异常
-class ArgParseException : public std::runtime_error {
-public:
-    explicit ArgParseException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief 参数解析错误类型
+enum class ArgParseErrorCode {
+    missing_portmask_value,      ///< -p 参数缺少值
+    invalid_portmask,            ///< 无效的端口掩码格式
+    missing_queues_value,        ///< -q 参数缺少值
+    invalid_queues_range,        ///< 队列数量超出范围
+    invalid_queues_format,       ///< 队列数量格式错误
+    missing_stats_period_value,  ///< -T 参数缺少值
+    invalid_stats_period,        ///< 统计周期必须大于 0
+    invalid_stats_period_format, ///< 统计周期格式错误
+    missing_portmap_value,       ///< --portmap 参数缺少值
+    unknown_argument             ///< 未知参数
+};
+
+/// @brief 参数解析错误
+struct ArgParseError {
+    ArgParseErrorCode code;      ///< 错误码
+    std::string message;         ///< 错误消息
+
+    /// @brief 构造函数
+    ArgParseError(ArgParseErrorCode c, std::string msg)
+        : code(c), message(std::move(msg)) {}
 };
 
 
@@ -116,17 +134,15 @@ public:
     ///
     /// @param argc 参数个数
     /// @param argv 参数数组
-    /// @return 解析后的应用配置
-    /// @throws ArgParseException 解析失败时抛出
-    AppConfig parse(int argc, char* argv[]);
+    /// @return 解析后的应用配置，失败时返回 ArgParseError
+    common::result<AppConfig, ArgParseError> parse(int argc, char* argv[]);
 
 
     /// @brief 解析命令行参数（字符串向量形式）
     ///
     /// @param args 参数向量
-    /// @return 解析后的应用配置
-    /// @throws ArgParseException 解析失败时抛出
-    AppConfig parse(const std::vector<std::string>& args);
+    /// @return 解析后的应用配置，失败时返回 ArgParseError
+    common::result<AppConfig, ArgParseError> parse(const std::vector<std::string>& args);
 
 
     // ========================================================================
@@ -161,7 +177,9 @@ private:
     /// @brief 解析应用参数
     /// @param args 应用参数向量
     /// @param config 输出配置
-    void parse_app_args(const std::vector<std::string>& args, AppConfig& config);
+    /// @return 解析成功返回 ok()，失败返回 ArgParseError
+    common::result<void, ArgParseError> parse_app_args(
+        const std::vector<std::string>& args, AppConfig& config);
 
     /// @brief 验证端口掩码格式
     /// @param mask 端口掩码字符串

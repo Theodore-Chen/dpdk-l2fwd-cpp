@@ -4,10 +4,33 @@
 #include <cstring>
 
 #include "common/constants.hpp"
+#include "common/result.hpp"
 
 
 namespace l2fwd {
 namespace cli {
+
+
+// ============================================================================
+// 错误创建辅助函数
+// ============================================================================
+
+namespace {
+
+/// @brief 创建参数解析错误
+inline common::result<void, ArgParseError> make_error(
+    ArgParseErrorCode code, const std::string& msg) {
+    return common::err<void, ArgParseError>(ArgParseError(code, msg));
+}
+
+/// @brief 创建配置错误（返回 Result<AppConfig, ArgParseError>）
+template <typename T = AppConfig>
+inline common::result<T, ArgParseError> make_config_error(
+    ArgParseErrorCode code, const std::string& msg) {
+    return common::err<T, ArgParseError>(ArgParseError(code, msg));
+}
+
+} // anonymous namespace
 
 
 // ============================================================================
@@ -21,7 +44,7 @@ const char* const ArgParser::VERSION = "1.0.0";
 // 公共方法实现
 // ============================================================================
 
-AppConfig ArgParser::parse(int argc, char* argv[]) {
+common::result<AppConfig, ArgParseError> ArgParser::parse(int argc, char* argv[]) {
     // 提取程序名称
     if (argc > 0 && argv[0] != nullptr) {
         const char* prog = argv[0];
@@ -44,7 +67,7 @@ AppConfig ArgParser::parse(int argc, char* argv[]) {
 }
 
 
-AppConfig ArgParser::parse(const std::vector<std::string>& args) {
+common::result<AppConfig, ArgParseError> ArgParser::parse(const std::vector<std::string>& args) {
     AppConfig config;
 
     if (args.empty()) {
@@ -112,7 +135,11 @@ AppConfig ArgParser::parse(const std::vector<std::string>& args) {
     config.eal_args = eal_args;
 
     // 解析应用参数
-    parse_app_args(app_args, config);
+    auto parse_result = parse_app_args(app_args, config);
+    if (parse_result.is_err()) {
+        // 获取错误并传播
+        return common::result<AppConfig, ArgParseError>(parse_result.unwrap_err());
+    }
 
     return config;
 }
@@ -165,7 +192,8 @@ std::string ArgParser::get_version_text() const {
 // 私有方法实现
 // ============================================================================
 
-void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& config) {
+common::result<void, ArgParseError> ArgParser::parse_app_args(
+    const std::vector<std::string>& args, AppConfig& config) {
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& arg = args[i];
 
@@ -184,11 +212,13 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -p PORTMASK
         if (arg == "-p") {
             if (i + 1 >= args.size()) {
-                throw ArgParseException("参数 -p 需要端口掩码值");
+                return make_error(ArgParseErrorCode::missing_portmask_value,
+                                 "参数 -p 需要端口掩码值");
             }
             const std::string& portmask = args[++i];
             if (!validate_portmask(portmask)) {
-                throw ArgParseException("无效的端口掩码: " + portmask);
+                return make_error(ArgParseErrorCode::invalid_portmask,
+                                 "无效的端口掩码: " + portmask);
             }
             config.portmask = portmask;
             continue;
@@ -197,18 +227,22 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -q NQ
         if (arg == "-q") {
             if (i + 1 >= args.size()) {
-                throw ArgParseException("参数 -q 需要队列数量值");
+                return make_error(ArgParseErrorCode::missing_queues_value,
+                                 "参数 -q 需要队列数量值");
             }
             const std::string& nq_str = args[++i];
             try {
                 int nq = std::stoi(nq_str);
                 if (nq <= 0 || nq > static_cast<int>(common::MAX_RX_QUEUES)) {
-                    throw ArgParseException("队列数量必须在 1 到 " +
-                        std::to_string(common::MAX_RX_QUEUES) + " 之间");
+                    return make_error(ArgParseErrorCode::invalid_queues_range,
+                                     "队列数量必须在 1 到 " +
+                                     std::to_string(common::MAX_RX_QUEUES) + " 之间");
                 }
                 config.n_queues = static_cast<uint16_t>(nq);
             } catch (const std::exception& e) {
-                throw ArgParseException("无效的队列数量: " + nq_str);
+                (void)e; // 抑制未使用警告
+                return make_error(ArgParseErrorCode::invalid_queues_format,
+                                 "无效的队列数量: " + nq_str);
             }
             continue;
         }
@@ -216,17 +250,21 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -T PERIOD
         if (arg == "-T") {
             if (i + 1 >= args.size()) {
-                throw ArgParseException("参数 -T 需要统计周期值");
+                return make_error(ArgParseErrorCode::missing_stats_period_value,
+                                 "参数 -T 需要统计周期值");
             }
             const std::string& period_str = args[++i];
             try {
                 int period = std::stoi(period_str);
                 if (period <= 0) {
-                    throw ArgParseException("统计周期必须大于 0");
+                    return make_error(ArgParseErrorCode::invalid_stats_period,
+                                     "统计周期必须大于 0");
                 }
                 config.stats_period = static_cast<uint32_t>(period);
             } catch (const std::exception& e) {
-                throw ArgParseException("无效的统计周期: " + period_str);
+                (void)e; // 抑制未使用警告
+                return make_error(ArgParseErrorCode::invalid_stats_period_format,
+                                 "无效的统计周期: " + period_str);
             }
             continue;
         }
@@ -246,15 +284,19 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 --portmap CONFIG
         if (arg == "--portmap") {
             if (i + 1 >= args.size()) {
-                throw ArgParseException("参数 --portmap 需要配置值");
+                return make_error(ArgParseErrorCode::missing_portmap_value,
+                                 "参数 --portmap 需要配置值");
             }
             config.portmap = args[++i];
             continue;
         }
 
         // 未知参数
-        throw ArgParseException("未知参数: " + arg);
+        return make_error(ArgParseErrorCode::unknown_argument,
+                         "未知参数: " + arg);
     }
+
+    return common::ok<ArgParseError>();
 }
 
 

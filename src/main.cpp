@@ -178,16 +178,17 @@ int main(int argc, char* argv[]) {
     try {
         // 1. 解析命令行参数
         l2fwd::cli::ArgParser arg_parser;
-        l2fwd::cli::AppConfig app_config;
 
-        try {
-            app_config = arg_parser.parse(argc, argv);
-        } catch (const l2fwd::cli::ArgParseException& e) {
-            L2FWD_LOG_ERROR("参数解析失败: %s", e.what());
-            std::cerr << "错误: " << e.what() << std::endl;
+        // 解析参数，返回 Result<AppConfig, ArgParseError>
+        auto parse_result = arg_parser.parse(argc, argv);
+        if (parse_result.is_err()) {
+            const l2fwd::cli::ArgParseError& error = parse_result.unwrap_err();
+            L2FWD_LOG_ERROR("参数解析失败: %s", error.message.c_str());
+            std::cerr << "错误: " << error.message << std::endl;
             arg_parser.print_help();
             return EXIT_CODE_ARG_PARSE_ERROR;
         }
+        l2fwd::cli::AppConfig app_config = std::move(parse_result).unwrap();
 
         if (app_config.show_help || app_config.show_version) {
             if (app_config.show_help) arg_parser.print_help();

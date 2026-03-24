@@ -4,7 +4,7 @@
 // - 基本参数解析
 // - EAL 参数和应用参数分离
 // - 参数验证
-// - 异常处理
+// - Result 错误处理
 // - 帮助信息生成
 
 #include <gtest/gtest.h>
@@ -13,9 +13,11 @@
 #include <string>
 
 #include "cli/arg_parser.hpp"
+#include "common/result.hpp"
 
 
 using namespace l2fwd::cli;
+using namespace l2fwd::common;
 
 
 // ============================================================================
@@ -50,7 +52,9 @@ protected:
 
 TEST_F(ArgParserTests, EmptyArgs) {
     std::vector<std::string> args = {"l2fwd"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_FALSE(config.show_help);
     EXPECT_FALSE(config.show_version);
@@ -66,7 +70,9 @@ TEST_F(ArgParserTests, EmptyArgs) {
 
 TEST_F(ArgParserTests, OnlyEalArgsNoSeparator) {
     std::vector<std::string> args = {"l2fwd", "-c", "0xf", "-n", "4"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.eal_args.size(), 5u);
     EXPECT_EQ(config.eal_args[0], "l2fwd");
@@ -79,7 +85,9 @@ TEST_F(ArgParserTests, OnlyEalArgsNoSeparator) {
 
 TEST_F(ArgParserTests, WithSeparatorNoAppArgs) {
     std::vector<std::string> args = {"l2fwd", "-c", "0xf", "-n", "4", "--"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.eal_args.size(), 5u);
     EXPECT_EQ(config.eal_args[0], "l2fwd");
@@ -96,7 +104,9 @@ TEST_F(ArgParserTests, WithSeparatorNoAppArgs) {
 
 TEST_F(ArgParserTests, ParsePortmask) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "0xff"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmask, "0xff");
     EXPECT_EQ(config.eal_args.size(), 3u);
@@ -105,7 +115,9 @@ TEST_F(ArgParserTests, ParsePortmask) {
 
 TEST_F(ArgParserTests, ParsePortmaskWithout0xPrefix) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "ff"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmask, "ff");
 }
@@ -113,7 +125,9 @@ TEST_F(ArgParserTests, ParsePortmaskWithout0xPrefix) {
 
 TEST_F(ArgParserTests, ParseQueues) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "4"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.n_queues, 4u);
 }
@@ -121,7 +135,9 @@ TEST_F(ArgParserTests, ParseQueues) {
 
 TEST_F(ArgParserTests, ParseStatsPeriod) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "30"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.stats_period, 30u);
 }
@@ -129,7 +145,9 @@ TEST_F(ArgParserTests, ParseStatsPeriod) {
 
 TEST_F(ArgParserTests, ParseNoMacUpdating) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--no-mac-updating"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_TRUE(config.no_mac_updating);
 }
@@ -137,7 +155,9 @@ TEST_F(ArgParserTests, ParseNoMacUpdating) {
 
 TEST_F(ArgParserTests, ParsePortmapWithEquals) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--portmap=[0,0]"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmap, "[0,0]");
 }
@@ -145,7 +165,9 @@ TEST_F(ArgParserTests, ParsePortmapWithEquals) {
 
 TEST_F(ArgParserTests, ParsePortmapWithSpace) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--portmap", "[0,0]"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmap, "[0,0]");
 }
@@ -156,7 +178,9 @@ TEST_F(ArgParserTests, ParseMultipleAppArgs) {
         "l2fwd", "-c", "0xf", "-n", "4", "--",
         "-p", "0x3", "-q", "2", "-T", "5", "--no-mac-updating"
     };
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmask, "0x3");
     EXPECT_EQ(config.n_queues, 2u);
@@ -172,7 +196,9 @@ TEST_F(ArgParserTests, ParseMultipleAppArgs) {
 
 TEST_F(ArgParserTests, ParseHelpLong) {
     std::vector<std::string> args = {"l2fwd", "--help"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_TRUE(config.show_help);
 }
@@ -180,7 +206,9 @@ TEST_F(ArgParserTests, ParseHelpLong) {
 
 TEST_F(ArgParserTests, ParseHelpShort) {
     std::vector<std::string> args = {"l2fwd", "-h"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_TRUE(config.show_help);
 }
@@ -188,7 +216,9 @@ TEST_F(ArgParserTests, ParseHelpShort) {
 
 TEST_F(ArgParserTests, ParseVersionLong) {
     std::vector<std::string> args = {"l2fwd", "--version"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_TRUE(config.show_version);
 }
@@ -196,97 +226,123 @@ TEST_F(ArgParserTests, ParseVersionLong) {
 
 TEST_F(ArgParserTests, ParseVersionShort) {
     std::vector<std::string> args = {"l2fwd", "-v"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_TRUE(config.show_version);
 }
 
 
 // ============================================================================
-// 异常处理测试
+// 错误处理测试（原异常处理测试）
 // ============================================================================
 
 TEST_F(ArgParserTests, MissingPortmaskValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::missing_portmask_value);
 }
 
 
 TEST_F(ArgParserTests, MissingQueuesValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::missing_queues_value);
 }
 
 
 TEST_F(ArgParserTests, MissingStatsPeriodValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::missing_stats_period_value);
 }
 
 
 TEST_F(ArgParserTests, MissingPortmapValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--portmap"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::missing_portmap_value);
 }
 
 
 TEST_F(ArgParserTests, InvalidPortmaskFormat) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "invalid"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_portmask);
 }
 
 
 TEST_F(ArgParserTests, InvalidPortmaskZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "0x0"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_portmask);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "abc"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_queues_format);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesNegative) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "-1"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_queues_range);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "0"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_queues_range);
 }
 
 
 TEST_F(ArgParserTests, InvalidStatsPeriodValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "abc"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_stats_period_format);
 }
 
 
 TEST_F(ArgParserTests, InvalidStatsPeriodZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "0"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::invalid_stats_period);
 }
 
 
 TEST_F(ArgParserTests, UnknownArgument) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--unknown"};
 
-    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
+    auto result = parser.parse(args);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err().code, ArgParseErrorCode::unknown_argument);
 }
 
 
@@ -324,7 +380,9 @@ TEST_F(ArgParserTests, GetVersionText) {
 
 TEST_F(ArgParserTests, MaxValidQueues) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "16"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.n_queues, 16u);
 }
@@ -332,7 +390,9 @@ TEST_F(ArgParserTests, MaxValidQueues) {
 
 TEST_F(ArgParserTests, LargeStatsPeriod) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "3600"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.stats_period, 3600u);
 }
@@ -340,7 +400,9 @@ TEST_F(ArgParserTests, LargeStatsPeriod) {
 
 TEST_F(ArgParserTests, FullPortmask) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "0xffffffff"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmask, "0xffffffff");
 }
@@ -363,7 +425,9 @@ TEST_F(ArgParserTests, CompleteCommandLine) {
         "--no-mac-updating",
         "--portmap=[0,0],[1,1]"
     };
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     // 验证 EAL 参数
     EXPECT_EQ(config.eal_args.size(), 6u);
@@ -389,7 +453,9 @@ TEST_F(ArgParserTests, CompleteCommandLine) {
 
 TEST_F(ArgParserTests, ExtractProgramNameWithoutPath) {
     std::vector<std::string> args = {"l2fwd", "--help"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     std::string help = parser.get_help_text();
     EXPECT_NE(help.find("l2fwd"), std::string::npos);
@@ -398,7 +464,9 @@ TEST_F(ArgParserTests, ExtractProgramNameWithoutPath) {
 
 TEST_F(ArgParserTests, ExtractProgramNameWithPath) {
     std::vector<std::string> args = {"/usr/local/bin/l2fwd", "--help"};
-    AppConfig config = parser.parse(args);
+    auto result = parser.parse(args);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     std::string help = parser.get_help_text();
     EXPECT_NE(help.find("l2fwd"), std::string::npos);
@@ -421,7 +489,9 @@ TEST_F(ArgParserTests, ParseCharArray) {
     char* argv[] = {arg0, arg1, arg2, arg3, arg4, arg5};
     int argc = 6;
 
-    AppConfig config = parser.parse(argc, argv);
+    auto result = parser.parse(argc, argv);
+    ASSERT_TRUE(result.is_ok());
+    AppConfig config = std::move(result).unwrap();
 
     EXPECT_EQ(config.portmask, "0xf");
     EXPECT_EQ(config.eal_args.size(), 3u);

@@ -101,7 +101,13 @@ bool test_argument_parsing() {
                 "-T", "5"
             };
 
-            l2fwd::cli::AppConfig config = parser.parse(args);
+            auto result = parser.parse(args);
+            if (result.is_err()) {
+                std::cout << "错误: 参数解析返回错误: "
+                          << result.unwrap_err().message << "\n";
+                return false;
+            }
+            l2fwd::cli::AppConfig config = std::move(result).unwrap();
 
             if (config.portmask != "0x3" || config.n_queues != 1 ||
                 config.stats_period != 5) {
@@ -122,7 +128,13 @@ bool test_argument_parsing() {
                 "--no-mac-updating"
             };
 
-            l2fwd::cli::AppConfig config = parser.parse(args);
+            auto result = parser.parse(args);
+            if (result.is_err()) {
+                std::cout << "错误: 参数解析返回错误: "
+                          << result.unwrap_err().message << "\n";
+                return false;
+            }
+            l2fwd::cli::AppConfig config = std::move(result).unwrap();
 
             if (!config.no_mac_updating) {
                 std::cout << "错误: --no-mac-updating 解析失败\n";
@@ -138,7 +150,13 @@ bool test_argument_parsing() {
                 "--help"
             };
 
-            l2fwd::cli::AppConfig config = parser.parse(args);
+            auto result = parser.parse(args);
+            if (result.is_err()) {
+                std::cout << "错误: 参数解析返回错误: "
+                          << result.unwrap_err().message << "\n";
+                return false;
+            }
+            l2fwd::cli::AppConfig config = std::move(result).unwrap();
 
             if (!config.show_help) {
                 std::cout << "错误: --help 解析失败\n";
