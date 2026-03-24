@@ -11,10 +11,10 @@
 #include <vector>
 #include <exception>
 #include <memory>
+#include <sstream>
 
 #include "cli/arg_parser.hpp"
 #include "common/logger.hpp"
-#include "app/app_context.hpp"
 #include "core/lcore_scheduler.hpp"
 #include "core/lcore_queue_conf.hpp"
 #include "core/mempool_manager.hpp"
@@ -38,7 +38,85 @@ namespace {
     constexpr int EXIT_CODE_OTHER_ERROR = 5;
     constexpr uint64_t STATS_INTERVAL_MS = 1000;
     constexpr uint32_t TX_DRAIN_INTERVAL_US = 100;
+
+    // 配置验证常量
+    constexpr uint32_t MIN_STATS_PERIOD_MS = 100;        // 100ms
+    constexpr uint32_t MAX_STATS_PERIOD_MS = 3600000;    // 1 小时
+    constexpr uint16_t MAX_QUEUES_PER_LCORE = 16;
 }
+
+
+// ============================================================================
+// 运行时配置验证异常
+// ============================================================================
+
+class ConfigValidationException : public std::runtime_error {
+public:
+    explicit ConfigValidationException(const std::string& msg)
+        : std::runtime_error(msg) {}
+};
+
+
+// ============================================================================
+// 配置验证函数
+// ============================================================================
+
+void validate_config(uint32_t port_mask, uint16_t queues_per_lcore,
+                     uint32_t stats_period_ms) {
+    // 验证端口掩码
+    if (port_mask == 0) {
+        throw ConfigValidationException("端口掩码不能为 0");
+    }
+
+    // 验证队列数量
+    if (queues_per_lcore == 0) {
+        throw ConfigValidationException("队列数量不能为 0");
+    }
+    if (queues_per_lcore > MAX_QUEUES_PER_LCORE) {
+        throw ConfigValidationException("队列数量超过最大值: " +
+                                        std::to_string(MAX_QUEUES_PER_LCORE));
+    }
+
+    // 验证统计周期
+    if (stats_period_ms < MIN_STATS_PERIOD_MS) {
+        throw ConfigValidationException("统计周期过小: 最小值 " +
+                                        std::to_string(MIN_STATS_PERIOD_MS) + " ms");
+    }
+    if (stats_period_ms > MAX_STATS_PERIOD_MS) {
+        throw ConfigValidationException("统计周期过大: 最大值 " +
+                                        std::to_string(MAX_STATS_PERIOD_MS) + " ms");
+    }
+}
+
+
+// ============================================================================
+// 配置摘要生成函数
+// ============================================================================
+
+std::string get_config_summary(uint32_t port_mask, uint16_t queues_per_lcore,
+                                uint32_t stats_period_ms, bool mac_updating) {
+    std::ostringstream oss;
+
+    // 统计启用端口数量
+    uint32_t port_count = 0;
+    uint32_t mask = port_mask;
+    while (mask) {
+        port_count += mask & 1;
+        mask >>= 1;
+    }
+
+    oss << "端口数量: " << port_count << ", ";
+    oss << "队列数/lcore: " << queues_per_lcore << ", ";
+    oss << "统计周期: " << (stats_period_ms / 1000) << "s, ";
+    oss << "MAC 更新: " << (mac_updating ? "启用" : "禁用");
+
+    return oss.str();
+}
+
+
+// ============================================================================
+// 端口掩码解析工具
+// ============================================================================
 
 
 // ============================================================================
@@ -143,20 +221,19 @@ int main(int argc, char* argv[]) {
         // 4. 创建应用配置
         uint32_t port_mask = static_cast<uint32_t>(
             std::stoul(app_config.portmask, nullptr, 16));
-
-        l2fwd::app::AppContext app_ctx;
-        app_ctx.port_mask = port_mask;
-        app_ctx.queues_per_lcore = app_config.n_queues;
-        app_ctx.stats_period_ms = app_config.stats_period * 1000;
-        app_ctx.mac_updating = !app_config.no_mac_updating;
+        uint16_t queues_per_lcore = app_config.n_queues;
+        uint32_t stats_period_ms = app_config.stats_period * 1000;
+        bool mac_updating = !app_config.no_mac_updating;
 
         try {
-            app_ctx.validate();
-        } catch (const l2fwd::app::ConfigValidationException& e) {
+            validate_config(port_mask, queues_per_lcore, stats_period_ms);
+        } catch (const ConfigValidationException& e) {
             L2FWD_LOG_ERROR("应用配置验证失败: %s", e.what());
             return EXIT_CODE_OTHER_ERROR;
         }
-        L2FWD_LOG_INFO("应用配置: %s", app_ctx.get_summary().c_str());
+        L2FWD_LOG_INFO("应用配置: %s",
+                       get_config_summary(port_mask, queues_per_lcore,
+                                         stats_period_ms, mac_updating).c_str());
 
         // 5. 初始化内存池
         l2fwd::core::MempoolManager mempool_manager;
@@ -177,10 +254,10 @@ int main(int argc, char* argv[]) {
 
         // 6. 解析端口列表
         std::vector<l2fwd::common::port_id> port_ids =
-            extract_enabled_ports(app_ctx.port_mask);
+            extract_enabled_ports(port_mask);
 
         if (port_ids.empty()) {
-            L2FWD_LOG_ERROR("没有可用的端口（port_mask=0x%x)", app_ctx.port_mask);
+            L2FWD_LOG_ERROR("没有可用的端口（port_mask=0x%x)", port_mask);
             return EXIT_CODE_PORT_ERROR;
         }
         uint16_t port_count = static_cast<uint16_t>(port_ids.size());
@@ -190,8 +267,8 @@ int main(int argc, char* argv[]) {
         l2fwd::core::PortManager port_manager;
 
         l2fwd::core::PortManagerConfig port_config;
-        port_config.nb_rx_queues = app_ctx.queues_per_lcore;
-        port_config.nb_tx_queues = app_ctx.queues_per_lcore;
+        port_config.nb_rx_queues = queues_per_lcore;
+        port_config.nb_tx_queues = queues_per_lcore;
         port_config.rx_desc_count = l2fwd::common::RX_DESC_PER_QUEUE;
         port_config.tx_desc_count = l2fwd::common::TX_DESC_PER_QUEUE;
         port_config.promiscuous_enabled = true;
@@ -222,7 +299,7 @@ int main(int argc, char* argv[]) {
 
         // 8. 分配端口到 lcore
         l2fwd::core::LcoreQueueManager queue_manager;
-        queue_manager.set_queues_per_lcore(app_ctx.queues_per_lcore);
+        queue_manager.set_queues_per_lcore(queues_per_lcore);
         queue_manager.assign_ports(port_ids);
 
         std::vector<l2fwd::common::lcore_id> configured_lcores =
@@ -241,7 +318,7 @@ int main(int argc, char* argv[]) {
         l2fwd::forwarding::SimplePortPairMapper simple_mapper(port_ids);
         l2fwd::forwarding::L2fwdMainLoop main_loop(simple_mapper, lcore_conf);
         main_loop.set_tx_drain_interval_us(TX_DRAIN_INTERVAL_US);
-        main_loop.set_mac_updating_enabled(app_ctx.mac_updating);
+        main_loop.set_mac_updating_enabled(mac_updating);
 
         // 创建并设置 TX 缓冲区
         std::vector<std::unique_ptr<l2fwd::core::TxBuffer>> tx_buffers;
