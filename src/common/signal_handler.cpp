@@ -282,16 +282,10 @@ void SignalHandler::execute_callbacks(int signal_num) {
     }
 
     // 在不持有锁的情况下执行回调
+    // 注意：在无异常模式下（-fno-exceptions），回调不应抛出异常
+    // 如果回调抛出异常，程序将直接终止（这是预期的行为）
     for (const auto& callback : callbacks_copy) {
-        try {
-            callback(signal_num);
-        } catch (const std::exception& e) {
-            // 捕获回调中的异常，防止异常逃逸到信号处理函数
-            // 在信号处理函数中抛出异常会导致未定义行为
-            std::cerr << "信号处理回调异常: " << e.what() << std::endl;
-        } catch (...) {
-            std::cerr << "信号处理回调发生未知异常" << std::endl;
-        }
+        callback(signal_num);
     }
 }
 
