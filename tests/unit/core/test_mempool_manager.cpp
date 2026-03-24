@@ -2,33 +2,10 @@
 
 #include <gtest/gtest.h>
 
-#include <cstring>
-
 
 namespace l2fwd {
 namespace core {
 namespace test {
-
-
-// ============================================================================
-// 测试辅助类和函数
-// ============================================================================
-
-/// @brief 测试用的 DPDK mempool 模拟
-class MockRteMempool {
-public:
-    static inline uint32_t mock_capacity = 8192;
-    static inline uint32_t mock_available = 8192;
-    static inline uint32_t mock_cache_size = 256;
-    static inline uint32_t mock_socket_id = 0;
-
-    static void reset() {
-        mock_capacity = 8192;
-        mock_available = 8192;
-        mock_cache_size = 256;
-        mock_socket_id = 0;
-    }
-};
 
 
 // ============================================================================
@@ -64,7 +41,7 @@ TEST(MempoolManagerTest, ValidateName) {
 
 /// @brief 测试内存池配置验证
 TEST(MempoolManagerTest, ValidateConfig) {
-    MempoolManagerConfig config;
+    MempoolConfig config;
 
     // 有效配置
     config.nb_mbufs = 2048;  // 2 的幂次方
@@ -134,26 +111,6 @@ TEST(MempoolManagerTest, GetMempoolNotFound) {
 }
 
 
-/// @brief 测试获取内存池配置 - 内存池不存在
-TEST(MempoolManagerTest, GetMempoolConfigNotFound) {
-    MempoolManager manager;
-
-    auto result = manager.get_mempool_config("nonexistent");
-    EXPECT_TRUE(result.is_err());
-    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::not_found);
-}
-
-
-/// @brief 测试获取内存池状态 - 内存池不存在
-TEST(MempoolManagerTest, GetPoolStatusNotFound) {
-    MempoolManager manager;
-
-    auto result = manager.get_pool_status("nonexistent");
-    EXPECT_TRUE(result.is_err());
-    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::not_found);
-}
-
-
 /// @brief 测试销毁不存在的内存池
 TEST(MempoolManagerTest, DestroyMempoolNotFound) {
     MempoolManager manager;
@@ -207,14 +164,6 @@ TEST(MempoolManagerTest, BindPortMempoolNotFound) {
 }
 
 
-/// @brief 测试获取绑定端口数量
-TEST(MempoolManagerTest, GetBoundPortCount) {
-    MempoolManager manager;
-
-    EXPECT_EQ(manager.get_bound_port_count("nonexistent"), 0);
-}
-
-
 /// @brief 测试无效端口 ID
 TEST(MempoolManagerTest, InvalidPortId) {
     MempoolManager manager;
@@ -226,36 +175,6 @@ TEST(MempoolManagerTest, InvalidPortId) {
     auto result2 = manager.bind_port(common::INVALID_PORT_ID, "test");
     EXPECT_TRUE(result2.is_err());
     EXPECT_EQ(result2.unwrap_err(), l2fwd::core::MempoolError::invalid_port_id);
-}
-
-
-// ============================================================================
-// 使用统计测试
-// ============================================================================
-
-/// @brief 测试获取使用统计
-TEST(MempoolManagerTest, GetUsageStats) {
-    MempoolManager manager;
-
-    MempoolUsageStats stats = manager.get_usage_stats();
-
-    EXPECT_EQ(stats.total_pools, 0);
-    EXPECT_EQ(stats.valid_pools, 0);
-    EXPECT_EQ(stats.total_capacity, 0);
-    EXPECT_EQ(stats.total_available, 0);
-    EXPECT_EQ(stats.total_in_use, 0);
-    EXPECT_EQ(stats.total_bound_ports, 0);
-}
-
-
-/// @brief 测试获取内存池名称列表
-TEST(MempoolManagerTest, GetMempoolNames) {
-    MempoolManager manager;
-
-    std::vector<std::string> names = manager.get_mempool_names();
-
-    EXPECT_TRUE(names.empty());
-    EXPECT_EQ(names.size(), 0);
 }
 
 
@@ -287,12 +206,12 @@ TEST(MempoolManagerTest, DestroyAll) {
 
 
 // ============================================================================
-// MempoolManagerConfig 测试
+// MempoolConfig 测试
 // ============================================================================
 
-/// @brief 测试 MempoolManagerConfig 默认构造
-TEST(MempoolManagerConfigTest, DefaultConstructor) {
-    MempoolManagerConfig config;
+/// @brief 测试 MempoolConfig 默认构造
+TEST(MempoolConfigTest, DefaultConstructor) {
+    MempoolConfig config;
 
     EXPECT_EQ(config.nb_mbufs, common::MBUF_POOL_SIZE);
     EXPECT_EQ(config.mbuf_data_size, common::DEFAULT_MBUF_SIZE);
@@ -301,44 +220,6 @@ TEST(MempoolManagerConfigTest, DefaultConstructor) {
 }
 
 
-// ============================================================================
-// MempoolPoolStatus 测试
-// ============================================================================
-
-/// @brief 测试 MempoolPoolStatus 默认构造
-TEST(MempoolPoolStatusTest, DefaultConstructor) {
-    MempoolPoolStatus status;
-
-    EXPECT_TRUE(status.name.empty());
-    EXPECT_FALSE(status.valid);
-    EXPECT_EQ(status.capacity, 0);
-    EXPECT_EQ(status.available_count, 0);
-    EXPECT_EQ(status.in_use_count, 0);
-    EXPECT_EQ(status.cache_size, 0);
-    EXPECT_EQ(status.socket_id, 0);
-    EXPECT_EQ(status.bound_port_count, 0);
-}
-
-
-// ============================================================================
-// MempoolUsageStats 测试
-// ============================================================================
-
-/// @brief 测试 MempoolUsageStats 默认构造
-TEST(MempoolUsageStatsTest, DefaultConstructor) {
-    MempoolUsageStats stats;
-
-    EXPECT_EQ(stats.total_pools, 0);
-    EXPECT_EQ(stats.valid_pools, 0);
-    EXPECT_EQ(stats.total_capacity, 0);
-    EXPECT_EQ(stats.total_available, 0);
-    EXPECT_EQ(stats.total_in_use, 0);
-    EXPECT_EQ(stats.total_bound_ports, 0);
-}
-
-
 } // namespace test
 } // namespace core
 } // namespace l2fwd
-
-

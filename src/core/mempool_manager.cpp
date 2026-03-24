@@ -1,7 +1,6 @@
 #include "core/mempool_manager.hpp"
 
 #include <cstdio>
-#include <cstring>
 #include <sstream>
 
 
@@ -58,9 +57,7 @@ namespace {
 
 Mempool::Mempool(const std::string& name, const MempoolConfig& config)
     : mempool_(nullptr),
-      name_(name),
-      config_(config),
-      released_(false) {
+      name_(name) {
     // 生成唯一名称
     static uint32_t pool_id = 0;
     std::string pool_name = make_pool_name(name, pool_id++);
@@ -68,11 +65,11 @@ Mempool::Mempool(const std::string& name, const MempoolConfig& config)
     // 创建内存池
     mempool_ = rte_pktmbuf_pool_create_by_ops(
         pool_name.c_str(),
-        config_.nb_mbufs,
-        config_.cache_size,
-        config_.private_data_size,
-        config_.mbuf_data_size,
-        static_cast<int>(config_.socket_id),
+        config.nb_mbufs,
+        config.cache_size,
+        0,  // private_data_size
+        config.mbuf_data_size,
+        static_cast<int>(config.socket_id),
         "ring_mp_mc"
     );
 
@@ -83,10 +80,10 @@ Mempool::Mempool(const std::string& name, const MempoolConfig& config)
             "创建内存池 '%s' 失败 "
             "(nb_mbufs: %u, mbuf_data_size: %u, cache_size: %u, socket_id: %u)\n",
             name_.c_str(),
-            config_.nb_mbufs,
-            config_.mbuf_data_size,
-            config_.cache_size,
-            config_.socket_id
+            config.nb_mbufs,
+            config.mbuf_data_size,
+            config.cache_size,
+            config.socket_id
         );
         std::terminate();
     }
@@ -94,74 +91,10 @@ Mempool::Mempool(const std::string& name, const MempoolConfig& config)
 
 
 Mempool::~Mempool() {
-    if (!released_ && mempool_ != nullptr) {
+    if (mempool_ != nullptr) {
         // 释放内存池
         rte_mempool_free(mempool_);
-        released_ = true;
-    }
-}
-
-
-struct rte_mbuf* Mempool::alloc() {
-    if (released_) {
-        return nullptr;
-    }
-
-    struct rte_mbuf* mbuf = nullptr;
-    int ret = rte_mempool_get(mempool_, reinterpret_cast<void**>(&mbuf));
-
-    if (ret != 0) {
-        return nullptr;
-    }
-
-    return mbuf;
-}
-
-
-uint16_t Mempool::alloc_bulk(struct rte_mbuf** bufs, uint16_t count) {
-    if (released_) {
-        return 0;
-    }
-
-    if (bufs == nullptr || count == 0) {
-        return 0;
-    }
-
-    int ret = rte_pktmbuf_alloc_bulk(mempool_, bufs, count);
-
-    if (ret != 0) {
-        return 0;
-    }
-
-    return count;
-}
-
-
-void Mempool::free(struct rte_mbuf* mbuf) {
-    if (released_) {
-        return;
-    }
-
-    if (mbuf != nullptr) {
-        rte_pktmbuf_free(mbuf);
-    }
-}
-
-
-void Mempool::free_bulk(struct rte_mbuf** bufs, uint16_t count) {
-    if (released_) {
-        return;
-    }
-
-    if (bufs == nullptr || count == 0) {
-        return;
-    }
-
-    for (uint16_t i = 0; i < count; ++i) {
-        if (bufs[i] != nullptr) {
-            rte_pktmbuf_free(bufs[i]);
-            bufs[i] = nullptr;
-        }
+        mempool_ = nullptr;
     }
 }
 
@@ -190,15 +123,6 @@ uint32_t Mempool::get_capacity() const {
 }
 
 
-uint32_t Mempool::get_size() const {
-    if (!is_mempool_valid(mempool_)) {
-        return 0;
-    }
-
-    return mempool_->size;
-}
-
-
 uint32_t Mempool::get_cache_size() const {
     if (!is_mempool_valid(mempool_)) {
         return 0;
@@ -214,58 +138,6 @@ uint32_t Mempool::get_socket_id() const {
     }
 
     return static_cast<uint32_t>(mempool_->socket_id);
-}
-
-
-bool Mempool::is_empty() const {
-    if (!is_mempool_valid(mempool_)) {
-        return true;
-    }
-
-    return rte_mempool_in_use_count(mempool_) == 0;
-}
-
-
-bool Mempool::is_full() const {
-    if (!is_mempool_valid(mempool_)) {
-        return false;
-    }
-
-    return rte_mempool_avail_count(mempool_) == 0;
-}
-
-
-MempoolStats Mempool::get_stats() const {
-    MempoolStats stats;
-
-    if (!is_mempool_valid(mempool_)) {
-        return stats;
-    }
-
-    stats.available_count = rte_mempool_avail_count(mempool_);
-    stats.total_count = mempool_->size;
-    stats.in_use_count = rte_mempool_in_use_count(mempool_);
-    stats.common_cache_count = mempool_->cache_size;
-
-    return stats;
-}
-
-
-uint32_t Mempool::get_available_count() const {
-    if (!is_mempool_valid(mempool_)) {
-        return 0;
-    }
-
-    return rte_mempool_avail_count(mempool_);
-}
-
-
-uint32_t Mempool::get_in_use_count() const {
-    if (!is_mempool_valid(mempool_)) {
-        return 0;
-    }
-
-    return rte_mempool_in_use_count(mempool_);
 }
 
 
@@ -319,13 +191,9 @@ uint32_t get_mempool_available(const struct rte_mempool* mempool) {
 
 MempoolManager::MempoolManager()
     : port_to_mempool_(),
-      mempool_to_ports_(),
-      name_counter_(0),
       next_mempool_id_(0) {
-    // 初始化端口映射为空字符串
-    for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        port_to_mempool_[i] = "";
-    }
+    // 端口映射默认为空字符串
+    port_to_mempool_.fill("");
 }
 
 
@@ -340,7 +208,7 @@ MempoolManager::~MempoolManager() {
 
 common::result<std::string, MempoolError> MempoolManager::create_mempool(
     const std::string& name,
-    const MempoolManagerConfig& config) {
+    const MempoolConfig& config) {
     // 验证名称
     if (!validate_name(name)) {
         return common::err<std::string>(MempoolError::invalid_name);
@@ -356,27 +224,16 @@ common::result<std::string, MempoolError> MempoolManager::create_mempool(
         return common::err<std::string>(MempoolError::invalid_config);
     }
 
-    // 转换为 Mempool 配置
-    MempoolConfig pool_config;
-    pool_config.nb_mbufs = config.nb_mbufs;
-    pool_config.mbuf_data_size = config.mbuf_data_size;
-    pool_config.cache_size = config.cache_size;
-    pool_config.socket_id = config.socket_id;
-    pool_config.private_data_size = 0;
-
     // 创建内存池（参数已验证，失败时终止）
-    std::unique_ptr<Mempool> mempool(new Mempool(name, pool_config));
+    std::unique_ptr<Mempool> mempool(new Mempool(name, config));
     mempools_[name] = std::move(mempool);
-
-    // 初始化端口集合
-    mempool_to_ports_[name] = std::set<common::port_id>();
 
     return common::ok<std::string, MempoolError>(name);
 }
 
 
 common::result<std::string, MempoolError> MempoolManager::create_mempool(
-    const MempoolManagerConfig& config) {
+    const MempoolConfig& config) {
     // 验证配置
     if (!validate_config(config)) {
         return common::err<std::string>(MempoolError::invalid_config);
@@ -397,16 +254,12 @@ common::result<void, MempoolError> MempoolManager::destroy_mempool(
         return common::err<void, MempoolError>(MempoolError::not_found);
     }
 
-    // 解绑所有端口
-    const std::set<common::port_id>& ports = mempool_to_ports_[name];
-    for (const auto& port_id : ports) {
-        if (is_valid_port_id(port_id)) {
-            port_to_mempool_[static_cast<std::size_t>(port_id)] = "";
+    // 解绑所有使用此内存池的端口
+    for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
+        if (port_to_mempool_[i] == name) {
+            port_to_mempool_[i] = "";
         }
     }
-
-    // 删除内存池到端口的映射
-    mempool_to_ports_.erase(name);
 
     // 删除内存池
     mempools_.erase(name);
@@ -417,14 +270,8 @@ common::result<void, MempoolError> MempoolManager::destroy_mempool(
 
 void MempoolManager::destroy_all() {
     // 清空所有映射
-    for (std::size_t i = 0; i < common::MAX_PORTS; ++i) {
-        port_to_mempool_[i] = "";
-    }
-
-    mempool_to_ports_.clear();
+    port_to_mempool_.fill("");
     mempools_.clear();
-
-    name_counter_ = 0;
     next_mempool_id_ = 0;
 }
 
@@ -457,7 +304,6 @@ common::result<void, MempoolError> MempoolManager::bind_port(
     // 绑定端口（如果尚未绑定）
     if (port_to_mempool_[port_idx].empty()) {
         port_to_mempool_[port_idx] = mempool_name;
-        mempool_to_ports_[mempool_name].insert(port_id);
     }
 
     return common::ok<MempoolError>();
@@ -470,14 +316,7 @@ void MempoolManager::unbind_port(common::port_id port_id) {
         return;
     }
 
-    std::size_t port_idx = static_cast<std::size_t>(port_id);
-    const std::string& mempool_name = port_to_mempool_[port_idx];
-
-    if (!mempool_name.empty()) {
-        // 从内存池的端口集合中移除
-        mempool_to_ports_[mempool_name].erase(port_id);
-        port_to_mempool_[port_idx] = "";
-    }
+    port_to_mempool_[static_cast<std::size_t>(port_id)] = "";
 }
 
 
@@ -486,7 +325,7 @@ Mempool* MempoolManager::get_port_mempool(common::port_id port_id) {
         return nullptr;
     }
 
-    std::string mempool_name = get_port_mempool_name(port_id);
+    const std::string& mempool_name = port_to_mempool_[static_cast<std::size_t>(port_id)];
     if (mempool_name.empty()) {
         return nullptr;
     }
@@ -500,7 +339,7 @@ const Mempool* MempoolManager::get_port_mempool(common::port_id port_id) const {
         return nullptr;
     }
 
-    std::string mempool_name = get_port_mempool_name(port_id);
+    const std::string& mempool_name = port_to_mempool_[static_cast<std::size_t>(port_id)];
     if (mempool_name.empty()) {
         return nullptr;
     }
@@ -514,17 +353,7 @@ bool MempoolManager::is_port_bound(common::port_id port_id) const {
         return false;
     }
 
-    return !get_port_mempool_name(port_id).empty();
-}
-
-
-uint16_t MempoolManager::get_bound_port_count(const std::string& mempool_name) const {
-    auto it = mempool_to_ports_.find(mempool_name);
-    if (it == mempool_to_ports_.end()) {
-        return 0;
-    }
-
-    return static_cast<uint16_t>(it->second.size());
+    return !port_to_mempool_[static_cast<std::size_t>(port_id)].empty();
 }
 
 
@@ -560,105 +389,11 @@ uint16_t MempoolManager::get_mempool_count() const {
 }
 
 
-std::vector<std::string> MempoolManager::get_mempool_names() const {
-    std::vector<std::string> names;
-    names.reserve(mempools_.size());
-
-    for (const auto& pair : mempools_) {
-        names.push_back(pair.first);
-    }
-
-    return names;
-}
-
-
-// ----------------------------------------------------------------------------
-// 状态信息查询
-// ----------------------------------------------------------------------------
-
-common::result<MempoolPoolStatus, MempoolError> MempoolManager::get_pool_status(
-    const std::string& name) const {
-    // 检查是否存在
-    if (!has_mempool(name)) {
-        return common::err<MempoolPoolStatus, MempoolError>(MempoolError::not_found);
-    }
-
-    MempoolPoolStatus status;
-    status.name = name;
-
-    const Mempool* pool = get_mempool(name);
-    if (pool != nullptr) {
-        status.valid = true;
-        status.capacity = pool->get_capacity();
-        status.available_count = pool->get_available_count();
-        status.in_use_count = pool->get_in_use_count();
-        status.cache_size = pool->get_cache_size();
-        status.socket_id = pool->get_socket_id();
-    } else {
-        status.valid = false;
-    }
-
-    status.bound_port_count = get_bound_port_count(name);
-
-    return common::ok<MempoolPoolStatus, MempoolError>(status);
-}
-
-
-MempoolUsageStats MempoolManager::get_usage_stats() const {
-    MempoolUsageStats stats;
-
-    stats.total_pools = static_cast<uint16_t>(mempools_.size());
-
-    for (const auto& pair : mempools_) {
-        const Mempool* pool = pair.second.get();
-
-        if (pool != nullptr) {
-            stats.valid_pools++;
-            stats.total_capacity += pool->get_capacity();
-            stats.total_available += pool->get_available_count();
-            stats.total_in_use += pool->get_in_use_count();
-        }
-    }
-
-    // 统计绑定的端口总数
-    for (const auto& pair : mempool_to_ports_) {
-        stats.total_bound_ports += static_cast<uint16_t>(pair.second.size());
-    }
-
-    return stats;
-}
-
-
-common::result<MempoolConfig, MempoolError> MempoolManager::get_mempool_config(
-    const std::string& name) const {
-    // 检查是否存在
-    if (!has_mempool(name)) {
-        return common::err<MempoolConfig, MempoolError>(MempoolError::not_found);
-    }
-
-    const Mempool* pool = get_mempool(name);
-    if (pool == nullptr) {
-        MempoolConfig config;
-        return common::ok<MempoolConfig, MempoolError>(config);
-    }
-
-    // 从内存池获取配置（通过查询其属性）
-    MempoolConfig config;
-    config.nb_mbufs = pool->get_capacity();
-    config.mbuf_data_size = common::DEFAULT_MBUF_SIZE;  // 默认值
-    config.cache_size = pool->get_cache_size();
-    config.socket_id = pool->get_socket_id();
-    config.private_data_size = 0;
-
-    return common::ok<MempoolConfig, MempoolError>(config);
-}
-
-
 // ----------------------------------------------------------------------------
 // 配置验证
 // ----------------------------------------------------------------------------
 
-bool MempoolManager::validate_config(const MempoolManagerConfig& config) {
+bool MempoolManager::validate_config(const MempoolConfig& config) {
     // 检查 mbuf 数量
     if (config.nb_mbufs < MIN_NB_MBUFS || config.nb_mbufs > MAX_NB_MBUFS) {
         return false;
@@ -746,17 +481,8 @@ std::string MempoolManager::generate_unique_name() {
 }
 
 
-bool MempoolManager::is_valid_port_id(common::port_id port_id) const {
+bool MempoolManager::is_valid_port_id(common::port_id port_id) {
     return port_id < common::MAX_PORTS;
-}
-
-
-std::string MempoolManager::get_port_mempool_name(common::port_id port_id) const {
-    if (!is_valid_port_id(port_id)) {
-        return "";
-    }
-
-    return port_to_mempool_[static_cast<std::size_t>(port_id)];
 }
 
 

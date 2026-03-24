@@ -297,7 +297,7 @@ int main(int argc, char* argv[]) {
     // 6. 初始化内存池
     l2fwd::core::MempoolManager mempool_manager;
 
-    l2fwd::core::MempoolManagerConfig pool_config;
+    l2fwd::core::MempoolConfig pool_config;
     pool_config.nb_mbufs = l2fwd::common::MBUF_POOL_SIZE;
     pool_config.mbuf_data_size = l2fwd::common::DEFAULT_MBUF_SIZE;
     pool_config.cache_size = l2fwd::common::MBUF_CACHE_SIZE;

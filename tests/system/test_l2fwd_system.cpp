@@ -185,7 +185,7 @@ bool test_mempool_manager() {
 
     l2fwd::core::MempoolManager manager;
 
-    l2fwd::core::MempoolManagerConfig config;
+    l2fwd::core::MempoolConfig config;
     config.nb_mbufs = 1024;
     config.mbuf_data_size = 2048;
     config.cache_size = 32;
