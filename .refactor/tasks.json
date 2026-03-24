@@ -37,6 +37,16 @@
       "id": 6,
       "name": "架构重构",
       "description": "修复架构偏差，使设计回归原始l2fwd的简洁模型"
+    },
+    {
+      "id": 7,
+      "name": "深度优化",
+      "description": "删除冗余模块，合并重叠模块，简化异常和日志系统"
+    },
+    {
+      "id": 8,
+      "name": "无异常重构",
+      "description": "彻底移除异常支持，精简大模块，减少代码量至4000行以下"
     }
   ],
   "tasks": [
@@ -1088,10 +1098,371 @@
         "tests/system/test_l2fwd_system.cpp"
       ],
       "status": "completed"
+    },
+    {
+      "id": "T045",
+      "name": "创建 Result 类型",
+      "phase": 8,
+      "description": "创建通用的 Result<T, E> 模板类，用于替代异常。支持 is_ok()/is_err() 查询、unwrap()/unwrap_or() 取值、map()/and_then() 链式操作、Result<void> 特化、TRY(expr) 宏。",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "支持 is_ok() / is_err() 查询",
+        "支持 unwrap() / unwrap_or() 取值",
+        "支持 map() / and_then() 链式操作",
+        "提供 Result<void> 特化",
+        "提供 TRY(expr) 宏用于错误传播",
+        "单元测试覆盖所有功能"
+      ],
+      "target_lines": 150,
+      "test_requirements": {
+        "unit": "Result 类型测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 2,
+      "files": ["src/common/result.hpp", "tests/unit/common/test_result.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T046",
+      "name": "更新 CMake 配置",
+      "phase": 8,
+      "description": "添加 -fno-exceptions 编译选项，添加 noexcept preset，确保 GTest 测试能正常编译。",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "CMakeLists.txt 添加 -fno-exceptions 选项",
+        "添加新 preset: noexcept 构建配置",
+        "GTest 测试能正常编译",
+        "cmake --preset=noexcept 编译通过"
+      ],
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "编译验证通过",
+        "system": "N/A"
+      },
+      "assigned_subagent": "build",
+      "estimated_hours": 1,
+      "files": ["CMakeLists.txt", "CMakePresets.json"],
+      "status": "pending"
+    },
+    {
+      "id": "T047",
+      "name": "移除 arg_parser 异常",
+      "phase": 8,
+      "description": "将 ArgParser::parse() 改为返回 Result<AppConfig, ArgParseError>，删除 ArgParseException 类。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 ArgParseException 类",
+        "parse() 返回 Result<AppConfig, ArgParseError>",
+        "9 处 throw 改为 return Err()",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 20,
+      "test_requirements": {
+        "unit": "arg_parser 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "cli",
+      "estimated_hours": 2,
+      "files": ["src/cli/arg_parser.hpp", "src/cli/arg_parser.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T048",
+      "name": "移除 eal_init 异常",
+      "phase": 8,
+      "description": "将 EalInitializer 改为返回 Result<void, EalError>，删除 EalException 类。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 EalException 类",
+        "initialize() 返回 Result<void, EalError>",
+        "3 处 throw 改为 return Err()",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 15,
+      "test_requirements": {
+        "unit": "eal_init 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "dpdk",
+      "estimated_hours": 2,
+      "files": ["src/dpdk/eal_init.hpp", "src/dpdk/eal_init.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T049",
+      "name": "移除 signal_handler 异常",
+      "phase": 8,
+      "description": "将 SignalHandler::init() 改为返回 Result<void, SignalError>，删除 SignalException 类。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 SignalException 类",
+        "init() 返回 Result<void, SignalError>",
+        "3 处 throw 改为 return Err()",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 15,
+      "test_requirements": {
+        "unit": "signal_handler 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "signal",
+      "estimated_hours": 1,
+      "files": ["src/signal/signal_handler.hpp", "src/signal/signal_handler.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T050",
+      "name": "移除 mempool_manager 异常",
+      "phase": 8,
+      "description": "将 MempoolManager 改为返回 Result，删除 MempoolException 和 MempoolManagerException。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 MempoolException 和 MempoolManagerException",
+        "create_mempool() 返回 Result<string, MempoolError>",
+        "bind_port() 返回 Result<void, MempoolError>",
+        "16 处 throw 改为 return Err()",
+        "删除 1 处 try-catch",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 50,
+      "test_requirements": {
+        "unit": "mempool_manager 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": ["src/core/mempool_manager.hpp", "src/core/mempool_manager.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T051",
+      "name": "移除 port_manager 异常",
+      "phase": 8,
+      "description": "将 PortManager 改为返回 Result，删除 PortManagerException。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 PortManagerException",
+        "init_port() 返回 Result<void, PortError>",
+        "start_port()/stop_port() 返回 Result<void, PortError>",
+        "33 处 throw 改为 return Err()",
+        "删除 6 处 try-catch",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 80,
+      "test_requirements": {
+        "unit": "port_manager 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": ["src/core/port_manager.hpp", "src/core/port_manager.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T052",
+      "name": "移除其他模块异常",
+      "phase": 8,
+      "description": "移除 LcoreQueueConf, TxBuffer, PortPairMapper 的异常，构造函数使用工厂模式返回 Result。",
+      "dependencies": ["T045"],
+      "acceptance_criteria": [
+        "删除 LcoreQueueConfException, TxBufferException, PortPairMapperException",
+        "构造函数使用工厂模式返回 Result",
+        "11 处 throw 改为 return Err()",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 40,
+      "test_requirements": {
+        "unit": "所有相关模块测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 3,
+      "files": [
+        "src/core/lcore_queue_conf.hpp",
+        "src/core/lcore_queue_conf.cpp",
+        "src/core/tx_buffer.hpp",
+        "src/core/tx_buffer.cpp",
+        "src/core/port_pair_mapper.hpp",
+        "src/core/port_pair_mapper.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T053",
+      "name": "重构 main.cpp 错误处理",
+      "phase": 8,
+      "description": "移除 main.cpp 中所有 try-catch，使用 Result 链式处理或早期返回模式。",
+      "dependencies": ["T047", "T048", "T049", "T050", "T051", "T052"],
+      "acceptance_criteria": [
+        "删除 ConfigValidationException",
+        "删除 13 处 try-catch 块",
+        "使用 Result 链式处理或早期返回",
+        "代码行数减少 20%",
+        "系统测试通过"
+      ],
+      "target_lines_deleted": 100,
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 3,
+      "files": ["src/main.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T054",
+      "name": "精简 mempool_manager",
+      "phase": 8,
+      "description": "精简 MempoolManager 接口和实现：合并配置结构、删除冗余统计接口、简化端口绑定逻辑。",
+      "dependencies": ["T050"],
+      "acceptance_criteria": [
+        "合并 MempoolConfig 和 MempoolManagerConfig",
+        "删除冗余统计接口",
+        "简化端口绑定逻辑",
+        "代码行数减少 ~350 行 (25%)",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 350,
+      "test_requirements": {
+        "unit": "mempool_manager 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": ["src/core/mempool_manager.hpp", "src/core/mempool_manager.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T055",
+      "name": "精简 port_manager",
+      "phase": 8,
+      "description": "精简 PortManager 接口和实现：合并队列配置、删除冗余状态查询接口。",
+      "dependencies": ["T051"],
+      "acceptance_criteria": [
+        "合并 RxQueueConfig / TxQueueConfig",
+        "删除冗余状态查询接口",
+        "代码行数减少 ~300 行 (25%)",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 300,
+      "test_requirements": {
+        "unit": "port_manager 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 3,
+      "files": ["src/core/port_manager.hpp", "src/core/port_manager.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T056",
+      "name": "精简 l2fwd_main_loop",
+      "phase": 8,
+      "description": "精简 L2fwdMainLoop 统计功能：合并统计结构、简化统计打印回调。",
+      "dependencies": ["T052"],
+      "acceptance_criteria": [
+        "合并 PortStats 和 PortStatsDiff",
+        "简化统计打印回调",
+        "代码行数减少 ~240 行 (25%)",
+        "系统测试通过"
+      ],
+      "target_lines_deleted": 240,
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 3,
+      "files": ["src/forwarding/l2fwd_main_loop.hpp", "src/forwarding/l2fwd_main_loop.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T057",
+      "name": "精简 tx_buffer",
+      "phase": 8,
+      "description": "精简 TxBuffer 接口和实现：合并配置和状态结构、删除冗余 getter。",
+      "dependencies": ["T052"],
+      "acceptance_criteria": [
+        "合并 TxBufferConfig 和 TxBufferStatus",
+        "删除冗余 getter",
+        "代码行数减少 ~150 行 (25%)",
+        "单元测试通过"
+      ],
+      "target_lines_deleted": 150,
+      "test_requirements": {
+        "unit": "tx_buffer 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 2,
+      "files": ["src/core/tx_buffer.hpp", "src/core/tx_buffer.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T058",
+      "name": "合并 signal 到 common",
+      "phase": 8,
+      "description": "将 signal/ 目录合并到 common/，更新所有 include 路径。",
+      "dependencies": ["T049"],
+      "acceptance_criteria": [
+        "移动 signal_handler.* 到 common/",
+        "更新所有 #include 路径",
+        "删除 signal/ 目录",
+        "目录数减少 1 个",
+        "所有测试通过"
+      ],
+      "target_lines_deleted": 0,
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "N/A",
+        "system": "系统测试通过"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 1,
+      "files": ["src/signal/*", "src/common/signal_handler.hpp", "src/common/signal_handler.cpp"],
+      "status": "pending"
+    },
+    {
+      "id": "T059",
+      "name": "验证 Phase 8",
+      "phase": 8,
+      "description": "全面验证重构后代码质量，确保所有目标达成。",
+      "dependencies": ["T053", "T054", "T055", "T056", "T057", "T058"],
+      "acceptance_criteria": [
+        "所有单元/集成/系统测试通过",
+        "源代码行数 < 4,000 行",
+        "目录数 <= 6 个",
+        "无 try-catch / throw 关键字",
+        "-fno-exceptions 编译通过",
+        "更新 progress.md 记录完成情况"
+      ],
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "完整系统测试套件"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 3,
+      "files": [".refactor/progress.md"],
+      "status": "pending"
     }
   ],
   "task_summary": {
-    "total_tasks": 38,
+    "total_tasks": 53,
     "phase_distribution": {
       "0": 4,
       "1": 4,
@@ -1100,15 +1471,31 @@
       "4": 2,
       "5": 3,
       "6": 9,
-      "7": 9
+      "7": 9,
+      "8": 15
     },
-    "estimated_total_hours": 120,
+    "estimated_total_hours": 145,
     "phase7_parallel_groups": {
       "group1_independent": ["T036", "T041", "T042", "T043"],
       "group2_depends_group1": ["T037"],
       "group3_merge": ["T038", "T039"],
       "group4_depends_merge": ["T040"],
       "group5_verification": ["T044"]
+    },
+    "phase8_parallel_groups": {
+      "group1_infrastructure": ["T045", "T046"],
+      "group2_remove_exceptions": ["T047", "T048", "T049", "T050", "T051", "T052"],
+      "group3_main_refactor": ["T053"],
+      "group4_simplify": ["T054", "T055", "T056", "T057", "T058"],
+      "group5_verification": ["T059"]
+    },
+    "phase8_targets": {
+      "source_lines": "< 4,000",
+      "directories": "<= 6",
+      "exception_classes": 0,
+      "throw_statements": 0,
+      "try_catch_blocks": 0,
+      "noexcept_coverage": "100%"
     }
   }
 }
