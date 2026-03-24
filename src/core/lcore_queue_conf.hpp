@@ -35,27 +35,11 @@ namespace {
 // 异常类型定义
 // ============================================================================
 
-/// @brief lcore 队列配置异常基类
+/// @brief lcore 队列配置异常
 class LcoreQueueConfException : public std::runtime_error {
 public:
     explicit LcoreQueueConfException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief lcore 队列已满异常
-class LcoreQueueFullException : public LcoreQueueConfException {
-public:
-    explicit LcoreQueueFullException(const std::string& msg)
-        : LcoreQueueConfException(msg) {}
-};
-
-
-/// @brief 无效 lcore ID 异常
-class InvalidLcoreIdException : public LcoreQueueConfException {
-public:
-    explicit InvalidLcoreIdException(const std::string& msg)
-        : LcoreQueueConfException(msg) {}
 };
 
 
@@ -76,7 +60,7 @@ struct LcoreQueueConf {
 
     /// @brief 添加一个端口到该 lcore
     /// @param port_id 端口 ID
-    /// @throws LcoreQueueFullException 队列已满
+    /// @throws LcoreQueueConfException 队列已满
     void add_port(common::port_id port_id);
 
     /// @brief 获取端口数量
@@ -187,13 +171,13 @@ public:
     /// @brief 获取指定 lcore 的配置
     /// @param lcore_id lcore ID
     /// @return lcore 队列配置
-    /// @throws InvalidLcoreIdException lcore ID 无效
+    /// @throws LcoreQueueConfException lcore ID 无效
     const LcoreQueueConf& get_lcore_conf(common::lcore_id lcore_id) const;
 
     /// @brief 获取指定 lcore 的配置（可修改）
     /// @param lcore_id lcore ID
     /// @return lcore 队列配置
-    /// @throws InvalidLcoreIdException lcore ID 无效
+    /// @throws LcoreQueueConfException lcore ID 无效
     LcoreQueueConf& get_lcore_conf(common::lcore_id lcore_id);
 
     /// @brief 获取所有已配置的 lcore ID

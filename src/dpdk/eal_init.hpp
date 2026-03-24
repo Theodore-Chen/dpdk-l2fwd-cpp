@@ -21,35 +21,11 @@ namespace dpdk {
 // 异常类型定义
 // ============================================================================
 
-/// @brief EAL 初始化异常基类
+/// @brief EAL 初始化异常
 class EalException : public std::runtime_error {
 public:
     explicit EalException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief EAL 初始化失败异常
-class InitFailureException : public EalException {
-public:
-    explicit InitFailureException(const std::string& msg)
-        : EalException(msg) {}
-};
-
-
-/// @brief EAL 重复初始化异常
-class AlreadyInitializedException : public EalException {
-public:
-    explicit AlreadyInitializedException(const std::string& msg)
-        : EalException(msg) {}
-};
-
-
-/// @brief EAL 参数无效异常
-class InvalidArgumentsException : public EalException {
-public:
-    explicit InvalidArgumentsException(const std::string& msg)
-        : EalException(msg) {}
 };
 
 
@@ -96,15 +72,15 @@ public:
     /// - 程序名设为 "l2fwd"
     /// - 核心掩码设为 0x1（使用 core 0）
     /// - 内存通道数设为 1
-    /// @throws InitFailureException EAL 初始化失败
-    /// @throws AlreadyInitializedException EAL 已经初始化
+    /// @throws EalException EAL 初始化失败
+    /// @throws EalException EAL 已经初始化
     EalInitializer();
 
     /// @brief 使用自定义参数构造
     /// @param args EAL 参数列表（第一个元素应为程序名）
-    /// @throws InitFailureException EAL 初始化失败
-    /// @throws AlreadyInitializedException EAL 已经初始化
-    /// @throws InvalidArgumentsException 参数无效
+    /// @throws EalException EAL 初始化失败
+    /// @throws EalException EAL 已经初始化
+    /// @throws EalException 参数无效
     explicit EalInitializer(const std::vector<std::string>& args);
 
     /// @brief 禁止拷贝

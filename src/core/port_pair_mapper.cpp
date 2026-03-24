@@ -28,7 +28,7 @@ PortPairMapper::PortPairMapper()
 void PortPairMapper::configure_default(const std::vector<common::port_id>& ports) {
     // 验证端口数量
     if (ports.empty()) {
-        throw InsufficientPortsException(
+        throw PortPairMapperException(
             "Port list is empty, at least 1 port required"
         );
     }
@@ -36,7 +36,7 @@ void PortPairMapper::configure_default(const std::vector<common::port_id>& ports
     // 验证所有端口 ID 有效
     for (const auto& port_id : ports) {
         if (port_id >= common::MAX_PORTS) {
-            throw InvalidPortMappingException(
+            throw PortPairMapperException(
                 "Port ID " + std::to_string(port_id) + " exceeds MAX_PORTS (" +
                 std::to_string(common::MAX_PORTS) + ")"
             );

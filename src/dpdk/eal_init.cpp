@@ -61,7 +61,7 @@ EalInitializer::EalInitializer(const std::vector<std::string>& args)
       argv_()
 {
     if (args.empty()) {
-        throw InvalidArgumentsException("EAL 参数列表不能为空");
+        throw EalException("EAL 参数列表不能为空");
     }
 
     initialize(args);
@@ -119,7 +119,7 @@ bool EalInitializer::is_eal_global_initialized() {
 void EalInitializer::initialize(const std::vector<std::string>& args) {
     // 检查是否已经初始化
     if (is_eal_global_initialized()) {
-        throw AlreadyInitializedException("EAL 已经初始化，不能重复初始化");
+        throw EalException("EAL 已经初始化，不能重复初始化");
     }
 
     // 保存参数副本
@@ -145,7 +145,7 @@ void EalInitializer::initialize(const std::vector<std::string>& args) {
             error += ": ";
             error += error_msg;
         }
-        throw InitFailureException(error);
+        throw EalException(error);
     }
 
     // rte_eal_init 成功

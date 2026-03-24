@@ -55,19 +55,19 @@ void PortManager::init_port(common::port_id port_id,
                             const PortManagerConfig& config) {
     // 检查端口 ID 是否有效
     if (!is_valid_port_id(port_id)) {
-        throw PortInitException(
+        throw PortManagerException(
             "Invalid port ID: " + std::to_string(port_id));
     }
 
     // 检查端口是否已存在
     if (has_port(port_id)) {
-        throw PortExistsException(
+        throw PortManagerException(
             "Port already exists: " + std::to_string(port_id));
     }
 
     // 检查内存池是否有效
     if (mempool == nullptr) {
-        throw PortInitException("Mempool is null");
+        throw PortManagerException("Mempool is null");
     }
 
     std::size_t index = port_id_to_index(port_id);
@@ -112,7 +112,7 @@ void PortManager::init_port(common::port_id port_id,
         // 清理状态
         port_states_[index] = PortState();
 
-        throw PortInitException(
+        throw PortManagerException(
             "Failed to initialize port " + std::to_string(port_id) +
             ": " + e.what());
     }
@@ -128,7 +128,7 @@ void PortManager::init_ports(const common::port_id* port_ids,
     }
 
     if (port_ids == nullptr) {
-        throw PortInitException("Port IDs array is null");
+        throw PortManagerException("Port IDs array is null");
     }
 
     // 逐个初始化端口
@@ -152,7 +152,7 @@ void PortManager::init_ports(const common::port_id* port_ids,
 
 void PortManager::start_port(common::port_id port_id) {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -160,13 +160,13 @@ void PortManager::start_port(common::port_id port_id) {
     PortState& state = port_states_[index];
 
     if (state.started) {
-        throw PortStartException(
+        throw PortManagerException(
             "Port " + std::to_string(port_id) + " already started");
     }
 
     int ret = rte_eth_dev_start(port_id);
     if (ret != 0) {
-        throw PortStartException(
+        throw PortManagerException(
             "Failed to start port " + std::to_string(port_id) +
             " (error code: " + std::to_string(ret) + ")");
     }
@@ -181,7 +181,7 @@ void PortManager::start_all_ports() {
             common::port_id port_id = static_cast<common::port_id>(i);
             try {
                 start_port(port_id);
-            } catch (const PortStartException& e) {
+            } catch (const PortManagerException& e) {
                 std::fprintf(stderr,
                             "Failed to start port %u: %s\n",
                             static_cast<unsigned int>(port_id),
@@ -194,7 +194,7 @@ void PortManager::start_all_ports() {
 
 void PortManager::stop_port(common::port_id port_id) {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -202,7 +202,7 @@ void PortManager::stop_port(common::port_id port_id) {
     PortState& state = port_states_[index];
 
     if (!state.started) {
-        throw PortStopException(
+        throw PortManagerException(
             "Port " + std::to_string(port_id) + " not started");
     }
 
@@ -217,7 +217,7 @@ void PortManager::stop_all_ports() {
             common::port_id port_id = static_cast<common::port_id>(i);
             try {
                 stop_port(port_id);
-            } catch (const PortStopException& e) {
+            } catch (const PortManagerException& e) {
                 std::fprintf(stderr,
                             "Failed to stop port %u: %s\n",
                             static_cast<unsigned int>(port_id),
@@ -234,7 +234,7 @@ void PortManager::stop_all_ports() {
 
 void PortManager::promiscuous_enable(common::port_id port_id) {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -253,7 +253,7 @@ void PortManager::promiscuous_enable(common::port_id port_id) {
 
 void PortManager::promiscuous_disable(common::port_id port_id) {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -272,7 +272,7 @@ void PortManager::promiscuous_disable(common::port_id port_id) {
 
 bool PortManager::promiscuous_is_enabled(common::port_id port_id) const {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -287,7 +287,7 @@ bool PortManager::promiscuous_is_enabled(common::port_id port_id) const {
 
 MacAddr PortManager::get_mac_addr(common::port_id port_id) const {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -302,7 +302,7 @@ MacAddr PortManager::get_mac_addr(common::port_id port_id) const {
 
 LinkStatus PortManager::get_link_status(common::port_id port_id) const {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -318,7 +318,7 @@ LinkStatus PortManager::get_link_status(common::port_id port_id) const {
 
 PortStatus PortManager::get_port_status(common::port_id port_id) const {
     if (!has_port(port_id)) {
-        throw PortNotFoundException(
+        throw PortManagerException(
             "Port not found: " + std::to_string(port_id));
     }
 
@@ -494,7 +494,7 @@ void PortManager::configure_port(common::port_id port_id,
                                  const PortManagerConfig& config) {
     // 检查端口是否有效
     if (!is_port_valid(port_id)) {
-        throw PortConfigException(
+        throw PortManagerException(
             "Invalid port ID: " + std::to_string(port_id));
     }
 
@@ -512,7 +512,7 @@ void PortManager::configure_port(common::port_id port_id,
                                     &eth_conf);
 
     if (ret != 0) {
-        throw PortConfigException(
+        throw PortManagerException(
             "Failed to configure port " + std::to_string(port_id) +
             " (error code: " + std::to_string(ret) + ")");
     }
@@ -526,19 +526,19 @@ void PortManager::setup_rx_queue(common::port_id port_id,
     const PortState& state = port_states_[index];
 
     if (!state.configured) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Port " + std::to_string(port_id) + " not configured");
     }
 
     if (queue_id >= state.nb_rx_queues) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Invalid RX queue ID: " + std::to_string(queue_id) +
             " (port " + std::to_string(port_id) +
             " has " + std::to_string(state.nb_rx_queues) + " RX queues)");
     }
 
     if (config.mempool == nullptr) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "RX queue " + std::to_string(queue_id) + " config failed: mempool cannot be null");
     }
 
@@ -565,7 +565,7 @@ void PortManager::setup_rx_queue(common::port_id port_id,
                                       config.mempool);
 
     if (ret != 0) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Failed to setup RX queue " + std::to_string(queue_id) +
             " (port: " + std::to_string(port_id) +
             ", error code: " + std::to_string(ret) + ")");
@@ -580,12 +580,12 @@ void PortManager::setup_tx_queue(common::port_id port_id,
     const PortState& state = port_states_[index];
 
     if (!state.configured) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Port " + std::to_string(port_id) + " not configured");
     }
 
     if (queue_id >= state.nb_tx_queues) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Invalid TX queue ID: " + std::to_string(queue_id) +
             " (port " + std::to_string(port_id) +
             " has " + std::to_string(state.nb_tx_queues) + " TX queues)");
@@ -614,7 +614,7 @@ void PortManager::setup_tx_queue(common::port_id port_id,
                                       &tx_conf);
 
     if (ret != 0) {
-        throw QueueConfigException(
+        throw PortManagerException(
             "Failed to setup TX queue " + std::to_string(queue_id) +
             " (port: " + std::to_string(port_id) +
             ", error code: " + std::to_string(ret) + ")");

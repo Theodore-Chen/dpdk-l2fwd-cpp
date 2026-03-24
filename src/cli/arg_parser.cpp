@@ -184,11 +184,11 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -p PORTMASK
         if (arg == "-p") {
             if (i + 1 >= args.size()) {
-                throw MissingValueException("参数 -p 需要端口掩码值");
+                throw ArgParseException("参数 -p 需要端口掩码值");
             }
             const std::string& portmask = args[++i];
             if (!validate_portmask(portmask)) {
-                throw InvalidArgumentException("无效的端口掩码: " + portmask);
+                throw ArgParseException("无效的端口掩码: " + portmask);
             }
             config.portmask = portmask;
             continue;
@@ -197,18 +197,18 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -q NQ
         if (arg == "-q") {
             if (i + 1 >= args.size()) {
-                throw MissingValueException("参数 -q 需要队列数量值");
+                throw ArgParseException("参数 -q 需要队列数量值");
             }
             const std::string& nq_str = args[++i];
             try {
                 int nq = std::stoi(nq_str);
                 if (nq <= 0 || nq > static_cast<int>(common::MAX_RX_QUEUES)) {
-                    throw InvalidArgumentException("队列数量必须在 1 到 " +
+                    throw ArgParseException("队列数量必须在 1 到 " +
                         std::to_string(common::MAX_RX_QUEUES) + " 之间");
                 }
                 config.n_queues = static_cast<uint16_t>(nq);
             } catch (const std::exception& e) {
-                throw InvalidArgumentException("无效的队列数量: " + nq_str);
+                throw ArgParseException("无效的队列数量: " + nq_str);
             }
             continue;
         }
@@ -216,17 +216,17 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 -T PERIOD
         if (arg == "-T") {
             if (i + 1 >= args.size()) {
-                throw MissingValueException("参数 -T 需要统计周期值");
+                throw ArgParseException("参数 -T 需要统计周期值");
             }
             const std::string& period_str = args[++i];
             try {
                 int period = std::stoi(period_str);
                 if (period <= 0) {
-                    throw InvalidArgumentException("统计周期必须大于 0");
+                    throw ArgParseException("统计周期必须大于 0");
                 }
                 config.stats_period = static_cast<uint32_t>(period);
             } catch (const std::exception& e) {
-                throw InvalidArgumentException("无效的统计周期: " + period_str);
+                throw ArgParseException("无效的统计周期: " + period_str);
             }
             continue;
         }
@@ -246,14 +246,14 @@ void ArgParser::parse_app_args(const std::vector<std::string>& args, AppConfig& 
         // 处理 --portmap CONFIG
         if (arg == "--portmap") {
             if (i + 1 >= args.size()) {
-                throw MissingValueException("参数 --portmap 需要配置值");
+                throw ArgParseException("参数 --portmap 需要配置值");
             }
             config.portmap = args[++i];
             continue;
         }
 
         // 未知参数
-        throw UnknownArgumentException("未知参数: " + arg);
+        throw ArgParseException("未知参数: " + arg);
     }
 }
 

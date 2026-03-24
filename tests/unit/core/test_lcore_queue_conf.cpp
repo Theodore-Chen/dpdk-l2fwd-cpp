@@ -55,7 +55,7 @@ TEST(LcoreQueueConfTest, AddPortOverflow) {
     // 尝试添加第 MAX_RX_QUEUE_PER_LCORE + 1 个端口
     EXPECT_THROW(
         conf.add_port(MAX_RX_QUEUE_PER_LCORE),
-        LcoreQueueFullException
+        l2fwd::core::LcoreQueueConfException
     );
 }
 
@@ -294,7 +294,7 @@ TEST(LcoreQueueManagerTest, GetInvalidLcoreConf) {
 
     EXPECT_THROW(
         manager.get_lcore_conf(1000),
-        InvalidLcoreIdException
+        l2fwd::core::LcoreQueueConfException
     );
 }
 

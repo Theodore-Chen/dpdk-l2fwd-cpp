@@ -140,7 +140,7 @@ TEST(MempoolManagerTest, GetMempoolConfigNotFound) {
 
     EXPECT_THROW(
         manager.get_mempool_config("nonexistent"),
-        MempoolNotFoundException
+        l2fwd::core::MempoolManagerException
     );
 }
 
@@ -151,7 +151,7 @@ TEST(MempoolManagerTest, GetPoolStatusNotFound) {
 
     EXPECT_THROW(
         manager.get_pool_status("nonexistent"),
-        MempoolNotFoundException
+        l2fwd::core::MempoolManagerException
     );
 }
 
@@ -162,7 +162,7 @@ TEST(MempoolManagerTest, DestroyMempoolNotFound) {
 
     EXPECT_THROW(
         manager.destroy_mempool("nonexistent"),
-        MempoolNotFoundException
+        l2fwd::core::MempoolManagerException
     );
 }
 
@@ -206,7 +206,7 @@ TEST(MempoolManagerTest, BindPortMempoolNotFound) {
 
     EXPECT_THROW(
         manager.bind_port(0, "nonexistent"),
-        MempoolNotFoundException
+        l2fwd::core::MempoolManagerException
     );
 }
 

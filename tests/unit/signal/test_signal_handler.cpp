@@ -100,8 +100,8 @@ TEST_F(SignalHandlerTests, DoubleInitThrows) {
         handler->init();
     }
 
-    // 第二次初始化应该抛出 AlreadyInitializedException
-    EXPECT_THROW(handler->init(), l2fwd::signal::AlreadyInitializedException);
+    // 第二次初始化应该抛出 l2fwd::signal::SignalException
+    EXPECT_THROW(handler->init(), l2fwd::signal::SignalException);
 }
 
 
@@ -333,12 +333,7 @@ TEST_F(SignalHandlerTests, ExceptionTypes) {
     );
 
     EXPECT_THROW(
-        throw l2fwd::signal::RegistrationException("test"),
-        l2fwd::signal::SignalException
-    );
-
-    EXPECT_THROW(
-        throw l2fwd::signal::AlreadyInitializedException("test"),
+        throw l2fwd::signal::SignalException("test"),
         l2fwd::signal::SignalException
     );
 }
@@ -349,24 +344,6 @@ TEST_F(SignalHandlerTests, SignalExceptionMessage) {
         throw l2fwd::signal::SignalException("test error");
     } catch (const l2fwd::signal::SignalException& e) {
         EXPECT_STREQ(e.what(), "test error");
-    }
-}
-
-
-TEST_F(SignalHandlerTests, RegistrationExceptionMessage) {
-    try {
-        throw l2fwd::signal::RegistrationException("registration failed");
-    } catch (const l2fwd::signal::RegistrationException& e) {
-        EXPECT_STREQ(e.what(), "registration failed");
-    }
-}
-
-
-TEST_F(SignalHandlerTests, AlreadyInitializedExceptionMessage) {
-    try {
-        throw l2fwd::signal::AlreadyInitializedException("already initialized");
-    } catch (const l2fwd::signal::AlreadyInitializedException& e) {
-        EXPECT_STREQ(e.what(), "already initialized");
     }
 }
 

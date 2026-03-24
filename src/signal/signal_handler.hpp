@@ -20,28 +20,11 @@ namespace signal {
 // 异常类型定义
 // ============================================================================
 
-/// @brief 信号处理异常基类
+/// @brief 信号处理异常
 class SignalException : public std::runtime_error {
 public:
     explicit SignalException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief 信号注册失败异常
-class RegistrationException : public SignalException {
-public:
-    explicit RegistrationException(const std::string& msg)
-        : SignalException(msg) {}
-};
-
-
-/// @brief 信号处理已初始化异常
-/// 尝试重复初始化信号处理时抛出
-class AlreadyInitializedException : public SignalException {
-public:
-    explicit AlreadyInitializedException(const std::string& msg)
-        : SignalException(msg) {}
 };
 
 
@@ -135,8 +118,8 @@ public:
 
     /// @brief 初始化信号处理器
     /// 注册 SIGINT 和 SIGTERM 信号处理函数
-    /// @throws RegistrationException 信号注册失败时抛出
-    /// @throws AlreadyInitializedException 重复初始化时抛出
+    /// @throws SignalException 信号注册失败时抛出
+    /// @throws SignalException 重复初始化时抛出
     void init();
 
     /// @brief 检查信号处理器是否已初始化

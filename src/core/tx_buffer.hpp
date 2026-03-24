@@ -48,27 +48,11 @@ namespace {
 // 异常类型定义
 // ============================================================================
 
-/// @brief TX 缓冲区异常基类
+/// @brief TX 缓冲区异常
 class TxBufferException : public std::runtime_error {
 public:
     explicit TxBufferException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief TX 缓冲区配置无效异常
-class TxBufferConfigInvalidException : public TxBufferException {
-public:
-    explicit TxBufferConfigInvalidException(const std::string& msg)
-        : TxBufferException(msg) {}
-};
-
-
-/// @brief TX 缓冲区满异常
-class TxBufferFullException : public TxBufferException {
-public:
-    explicit TxBufferFullException(const std::string& msg)
-        : TxBufferException(msg) {}
 };
 
 
@@ -180,7 +164,7 @@ public:
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
     /// @param config 缓冲区配置
-    /// @throws TxBufferConfigInvalidException 配置无效
+    /// @throws TxBufferException 配置无效
     TxBuffer(common::port_id port_id,
              common::queue_id queue_id,
              const TxBufferConfig& config);
@@ -256,7 +240,7 @@ public:
 
     /// @brief 设置定时刷新间隔
     /// @param interval_cycles 刷新间隔（TSC 周期）
-    /// @throws TxBufferConfigInvalidException 参数无效
+    /// @throws TxBufferException 参数无效
     void set_flush_interval(uint64_t interval_cycles);
 
     /// @brief 获取状态信息

@@ -16,35 +16,11 @@ namespace cli {
 // 异常类型定义
 // ============================================================================
 
-/// @brief 参数解析异常基类
+/// @brief 参数解析异常
 class ArgParseException : public std::runtime_error {
 public:
     explicit ArgParseException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief 参数无效异常
-class InvalidArgumentException : public ArgParseException {
-public:
-    explicit InvalidArgumentException(const std::string& msg)
-        : ArgParseException(msg) {}
-};
-
-
-/// @brief 参数值缺失异常
-class MissingValueException : public ArgParseException {
-public:
-    explicit MissingValueException(const std::string& msg)
-        : ArgParseException(msg) {}
-};
-
-
-/// @brief 未知参数异常
-class UnknownArgumentException : public ArgParseException {
-public:
-    explicit UnknownArgumentException(const std::string& msg)
-        : ArgParseException(msg) {}
 };
 
 

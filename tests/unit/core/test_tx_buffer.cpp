@@ -76,7 +76,7 @@ TEST(TxBufferTest, ConstructorInvalidPortId) {
 
     EXPECT_THROW(
         TxBuffer tx_buffer(common::MAX_PORTS, 0, config),
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 }
 
@@ -87,7 +87,7 @@ TEST(TxBufferTest, ConstructorInvalidQueueId) {
 
     EXPECT_THROW(
         TxBuffer tx_buffer(0, common::MAX_TX_QUEUES, config),
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 }
 
@@ -99,13 +99,13 @@ TEST(TxBufferTest, ConstructorInvalidBufferSize) {
 
     EXPECT_THROW(
         TxBuffer tx_buffer(0, 0, config),
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 
     config.buffer_size = 1000;  // 超过 MAX_TX_BUFFER_SIZE
     EXPECT_THROW(
         TxBuffer tx_buffer(0, 0, config),
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 }
 
@@ -187,12 +187,12 @@ TEST(TxBufferTest, SetFlushIntervalInvalid) {
 
     EXPECT_THROW(
         tx_buffer.set_flush_interval(50),  // 小于 MIN_FLUSH_INTERVAL_CYCLES
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 
     EXPECT_THROW(
         tx_buffer.set_flush_interval(400000000),  // 大于 MAX_FLUSH_INTERVAL_CYCLES
-        TxBufferConfigInvalidException
+        l2fwd::core::TxBufferException
     );
 }
 

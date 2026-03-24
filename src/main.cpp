@@ -136,7 +136,7 @@ int main(int argc, char* argv[]) {
             l2fwd::signal::SignalHandler::instance();
         try {
             signal_handler.init();
-        } catch (const l2fwd::signal::RegistrationException& e) {
+        } catch (const l2fwd::signal::SignalException& e) {
             L2FWD_LOG_ERROR("信号处理器初始化失败: %s", e.what());
             return EXIT_CODE_OTHER_ERROR;
         }
@@ -206,7 +206,7 @@ int main(int argc, char* argv[]) {
         for (l2fwd::common::port_id port_id : port_ids) {
             try {
                 mempool_manager.bind_port(port_id, "mempool");
-            } catch (const l2fwd::core::PortAlreadyBoundException& e) {
+            } catch (const l2fwd::core::MempoolManagerException& e) {
                 L2FWD_LOG_ERROR("端口 %u 绑定内存池失败: %s", port_id, e.what());
                 return EXIT_CODE_PORT_ERROR;
             }

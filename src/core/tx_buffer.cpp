@@ -26,18 +26,18 @@ TxBuffer::TxBuffer(common::port_id port_id,
       total_flush_count_(0) {
     // 验证配置
     if (!validate_config(config)) {
-        throw TxBufferConfigInvalidException("Invalid TX buffer configuration");
+        throw TxBufferException("Invalid TX buffer configuration");
     }
 
     // 验证端口 ID
     if (!is_valid_port_id(port_id)) {
-        throw TxBufferConfigInvalidException(
+        throw TxBufferException(
             "Invalid port ID: " + std::to_string(port_id));
     }
 
     // 验证队列 ID
     if (!is_valid_queue_id(queue_id)) {
-        throw TxBufferConfigInvalidException(
+        throw TxBufferException(
             "Invalid queue ID: " + std::to_string(queue_id));
     }
 
@@ -193,7 +193,7 @@ uint64_t TxBuffer::get_flush_interval() const {
 void TxBuffer::set_flush_interval(uint64_t interval_cycles) {
     if (interval_cycles < MIN_FLUSH_INTERVAL_CYCLES ||
         interval_cycles > MAX_FLUSH_INTERVAL_CYCLES) {
-        throw TxBufferConfigInvalidException(
+        throw TxBufferException(
             "Flush interval out of range: " + std::to_string(interval_cycles));
     }
 

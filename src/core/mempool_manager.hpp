@@ -78,7 +78,7 @@ namespace {
 // 异常类型定义
 // ============================================================================
 
-/// @brief 内存池异常基类
+/// @brief 内存池异常
 class MempoolException : public std::runtime_error {
 public:
     explicit MempoolException(const std::string& msg)
@@ -86,59 +86,11 @@ public:
 };
 
 
-/// @brief 内存池创建失败异常
-class MempoolCreateException : public MempoolException {
-public:
-    explicit MempoolCreateException(const std::string& msg)
-        : MempoolException(msg) {}
-};
-
-
-/// @brief 内存池管理器异常基类
+/// @brief 内存池管理器异常
 class MempoolManagerException : public std::runtime_error {
 public:
     explicit MempoolManagerException(const std::string& msg)
         : std::runtime_error(msg) {}
-};
-
-
-/// @brief 内存池管理器创建失败异常
-class MempoolManagerCreateException : public MempoolManagerException {
-public:
-    explicit MempoolManagerCreateException(const std::string& msg)
-        : MempoolManagerException(msg) {}
-};
-
-
-/// @brief 内存池已存在异常
-class MempoolExistsException : public MempoolManagerException {
-public:
-    explicit MempoolExistsException(const std::string& msg)
-        : MempoolManagerException(msg) {}
-};
-
-
-/// @brief 内存池不存在异常
-class MempoolNotFoundException : public MempoolManagerException {
-public:
-    explicit MempoolNotFoundException(const std::string& msg)
-        : MempoolManagerException(msg) {}
-};
-
-
-/// @brief 内存池配置无效异常
-class MempoolConfigInvalidException : public MempoolManagerException {
-public:
-    explicit MempoolConfigInvalidException(const std::string& msg)
-        : MempoolManagerException(msg) {}
-};
-
-
-/// @brief 端口已绑定异常
-class PortAlreadyBoundException : public MempoolManagerException {
-public:
-    explicit PortAlreadyBoundException(const std::string& msg)
-        : MempoolManagerException(msg) {}
 };
 
 
@@ -221,7 +173,7 @@ public:
     /// @brief 构造函数
     /// @param name 内存池名称
     /// @param config 内存池配置
-    /// @throws MempoolCreateException 创建失败
+    /// @throws MempoolException 创建失败
     Mempool(const std::string& name, const MempoolConfig& config);
 
     /// @brief 禁止拷贝
@@ -528,22 +480,22 @@ public:
     /// @param name 内存池名称
     /// @param config 内存池配置
     /// @return 实际创建的内存池名称
-    /// @throws MempoolExistsException 内存池已存在
-    /// @throws MempoolConfigInvalidException 配置无效
-    /// @throws MempoolManagerCreateException 创建失败
+    /// @throws MempoolManagerException 内存池已存在
+    /// @throws MempoolManagerException 配置无效
+    /// @throws MempoolManagerException 创建失败
     std::string create_mempool(const std::string& name,
                                const MempoolManagerConfig& config);
 
     /// @brief 创建内存池（自动生成名称）
     /// @param config 内存池配置
     /// @return 创建的内存池名称
-    /// @throws MempoolManagerCreateException 创建失败
-    /// @throws MempoolConfigInvalidException 配置无效
+    /// @throws MempoolManagerException 创建失败
+    /// @throws MempoolManagerException 配置无效
     std::string create_mempool(const MempoolManagerConfig& config);
 
     /// @brief 销毁指定内存池
     /// @param name 内存池名称
-    /// @throws MempoolNotFoundException 内存池不存在
+    /// @throws MempoolManagerException 内存池不存在
     void destroy_mempool(const std::string& name);
 
     /// @brief 销毁所有内存池
@@ -557,8 +509,8 @@ public:
     /// @brief 绑定端口到内存池
     /// @param port_id 端口 ID
     /// @param mempool_name 内存池名称
-    /// @throws MempoolNotFoundException 内存池不存在
-    /// @throws PortAlreadyBoundException 端口已绑定到其他内存池
+    /// @throws MempoolManagerException 内存池不存在
+    /// @throws MempoolManagerException 端口已绑定到其他内存池
     void bind_port(common::port_id port_id, const std::string& mempool_name);
 
     /// @brief 解绑端口
@@ -621,7 +573,7 @@ public:
     /// @brief 获取内存池状态信息
     /// @param name 内存池名称
     /// @return 内存池状态信息
-    /// @throws MempoolNotFoundException 内存池不存在
+    /// @throws MempoolManagerException 内存池不存在
     MempoolPoolStatus get_pool_status(const std::string& name) const;
 
     /// @brief 获取使用统计信息
@@ -631,7 +583,7 @@ public:
     /// @brief 获取内存池配置
     /// @param name 内存池名称
     /// @return 内存池配置
-    /// @throws MempoolNotFoundException 内存池不存在
+    /// @throws MempoolManagerException 内存池不存在
     MempoolConfig get_mempool_config(const std::string& name) const;
 
 

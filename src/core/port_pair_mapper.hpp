@@ -32,22 +32,6 @@ public:
 };
 
 
-/// @brief 无效端口映射异常
-class InvalidPortMappingException : public PortPairMapperException {
-public:
-    explicit InvalidPortMappingException(const std::string& msg)
-        : PortPairMapperException(msg) {}
-};
-
-
-/// @brief 端口数量不足异常
-class InsufficientPortsException : public PortPairMapperException {
-public:
-    explicit InsufficientPortsException(const std::string& msg)
-        : PortPairMapperException(msg) {}
-};
-
-
 // ============================================================================
 // PortPairMapper 类
 // ============================================================================
@@ -114,8 +98,8 @@ public:
     /// - 如果端口数量为奇数，最后一个端口映射到第一个端口
     ///
     /// @param ports 端口 ID 列表
-    /// @throws InsufficientPortsException 端口数量不足（至少需要 1 个）
-    /// @throws InvalidPortMappingException 端口 ID 无效
+    /// @throws PortPairMapperException 端口数量不足（至少需要 1 个）
+    /// @throws PortPairMapperException 端口 ID 无效
     void configure_default(const std::vector<common::port_id>& ports);
 
 

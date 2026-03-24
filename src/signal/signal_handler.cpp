@@ -75,7 +75,7 @@ void SignalHandler::init() {
     std::lock_guard<std::mutex> lock(handler_mutex_);
 
     if (initialized_) {
-        throw AlreadyInitializedException("信号处理器已经初始化");
+        throw SignalException("信号处理器已经初始化");
     }
 
     // 设置新的信号处理动作
@@ -92,7 +92,7 @@ void SignalHandler::init() {
 
     // 注册 SIGINT 信号处理
     if (sigaction(SIGINT_SIGNAL, &sa, &old_sigint_action_) == -1) {
-        throw RegistrationException(
+        throw SignalException(
             "注册 SIGINT 信号处理失败: " + std::string(std::strerror(errno))
         );
     }
@@ -101,7 +101,7 @@ void SignalHandler::init() {
     if (sigaction(SIGTERM_SIGNAL, &sa, &old_sigterm_action_) == -1) {
         // 恢复 SIGINT 的旧处理动作
         sigaction(SIGINT_SIGNAL, &old_sigint_action_, nullptr);
-        throw RegistrationException(
+        throw SignalException(
             "注册 SIGTERM 信号处理失败: " + std::string(std::strerror(errno))
         );
     }

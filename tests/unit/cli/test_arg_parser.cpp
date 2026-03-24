@@ -209,84 +209,84 @@ TEST_F(ArgParserTests, ParseVersionShort) {
 TEST_F(ArgParserTests, MissingPortmaskValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p"};
 
-    EXPECT_THROW(parser.parse(args), MissingValueException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, MissingQueuesValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q"};
 
-    EXPECT_THROW(parser.parse(args), MissingValueException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, MissingStatsPeriodValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T"};
 
-    EXPECT_THROW(parser.parse(args), MissingValueException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, MissingPortmapValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--portmap"};
 
-    EXPECT_THROW(parser.parse(args), MissingValueException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidPortmaskFormat) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "invalid"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidPortmaskZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-p", "0x0"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "abc"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesNegative) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "-1"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidQueuesZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-q", "0"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidStatsPeriodValue) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "abc"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, InvalidStatsPeriodZero) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "-T", "0"};
 
-    EXPECT_THROW(parser.parse(args), InvalidArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 
 TEST_F(ArgParserTests, UnknownArgument) {
     std::vector<std::string> args = {"l2fwd", "-c", "0x1", "--", "--unknown"};
 
-    EXPECT_THROW(parser.parse(args), UnknownArgumentException);
+    EXPECT_THROW(parser.parse(args), l2fwd::cli::ArgParseException);
 }
 
 

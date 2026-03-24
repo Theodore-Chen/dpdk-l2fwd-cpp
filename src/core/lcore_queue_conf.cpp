@@ -18,7 +18,7 @@ namespace core {
 
 void LcoreQueueConf::add_port(common::port_id port_id) {
     if (is_full()) {
-        throw LcoreQueueFullException(
+        throw LcoreQueueConfException(
             "lcore queue is full, cannot add more ports"
         );
     }
@@ -127,7 +127,7 @@ const LcoreQueueConf& LcoreQueueManager::get_lcore_conf(
     common::lcore_id lcore_id) const {
 
     if (!is_valid_lcore_id(lcore_id)) {
-        throw InvalidLcoreIdException(
+        throw LcoreQueueConfException(
             "invalid lcore_id: " + std::to_string(lcore_id)
         );
     }
@@ -137,7 +137,7 @@ const LcoreQueueConf& LcoreQueueManager::get_lcore_conf(
 
 LcoreQueueConf& LcoreQueueManager::get_lcore_conf(common::lcore_id lcore_id) {
     if (!is_valid_lcore_id(lcore_id)) {
-        throw InvalidLcoreIdException(
+        throw LcoreQueueConfException(
             "invalid lcore_id: " + std::to_string(lcore_id)
         );
     }

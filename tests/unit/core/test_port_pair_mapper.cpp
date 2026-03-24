@@ -163,7 +163,7 @@ TEST(PortPairMapperTest, ConfigureDefaultEmptyPorts) {
     std::vector<common::port_id> ports;
     EXPECT_THROW(
         mapper.configure_default(ports),
-        InsufficientPortsException
+        l2fwd::core::PortPairMapperException
     );
 }
 
@@ -175,7 +175,7 @@ TEST(PortPairMapperTest, ConfigureDefaultInvalidPortId) {
     std::vector<common::port_id> ports = {0, 1, common::MAX_PORTS};
     EXPECT_THROW(
         mapper.configure_default(ports),
-        InvalidPortMappingException
+        l2fwd::core::PortPairMapperException
     );
 }
 
@@ -187,7 +187,7 @@ TEST(PortPairMapperTest, ConfigureDefaultPortIdExceedsMax) {
     std::vector<common::port_id> ports = {0, 1, 100};
     EXPECT_THROW(
         mapper.configure_default(ports),
-        InvalidPortMappingException
+        l2fwd::core::PortPairMapperException
     );
 }
 
@@ -199,7 +199,7 @@ TEST(PortPairMapperTest, ConfigureDefaultInvalidPortIdConstant) {
     std::vector<common::port_id> ports = {0, 1, common::INVALID_PORT_ID};
     EXPECT_THROW(
         mapper.configure_default(ports),
-        InvalidPortMappingException
+        l2fwd::core::PortPairMapperException
     );
 }
 

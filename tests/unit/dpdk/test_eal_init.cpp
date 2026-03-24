@@ -39,25 +39,9 @@ TEST_F(EalInitTests, EalExceptionInheritsRuntimeError) {
 }
 
 
-TEST_F(EalInitTests, InitFailureExceptionInheritsEalException) {
+TEST_F(EalInitTests, EalExceptionInheritsEalException) {
     EXPECT_THROW(
-        throw l2fwd::dpdk::InitFailureException("test"),
-        l2fwd::dpdk::EalException
-    );
-}
-
-
-TEST_F(EalInitTests, AlreadyInitializedExceptionInheritsEalException) {
-    EXPECT_THROW(
-        throw l2fwd::dpdk::AlreadyInitializedException("test"),
-        l2fwd::dpdk::EalException
-    );
-}
-
-
-TEST_F(EalInitTests, InvalidArgumentsExceptionInheritsEalException) {
-    EXPECT_THROW(
-        throw l2fwd::dpdk::InvalidArgumentsException("test"),
+        throw l2fwd::dpdk::EalException("test"),
         l2fwd::dpdk::EalException
     );
 }
@@ -68,33 +52,6 @@ TEST_F(EalInitTests, ExceptionMessage) {
         throw l2fwd::dpdk::EalException("test error message");
     } catch (const l2fwd::dpdk::EalException& e) {
         EXPECT_STREQ(e.what(), "test error message");
-    }
-}
-
-
-TEST_F(EalInitTests, InitFailureExceptionMessage) {
-    try {
-        throw l2fwd::dpdk::InitFailureException("init failed");
-    } catch (const l2fwd::dpdk::InitFailureException& e) {
-        EXPECT_STREQ(e.what(), "init failed");
-    }
-}
-
-
-TEST_F(EalInitTests, AlreadyInitializedExceptionMessage) {
-    try {
-        throw l2fwd::dpdk::AlreadyInitializedException("already initialized");
-    } catch (const l2fwd::dpdk::AlreadyInitializedException& e) {
-        EXPECT_STREQ(e.what(), "already initialized");
-    }
-}
-
-
-TEST_F(EalInitTests, InvalidArgumentsExceptionMessage) {
-    try {
-        throw l2fwd::dpdk::InvalidArgumentsException("invalid args");
-    } catch (const l2fwd::dpdk::InvalidArgumentsException& e) {
-        EXPECT_STREQ(e.what(), "invalid args");
     }
 }
 
@@ -128,25 +85,25 @@ TEST_F(EalInitTests, DefaultConstructorThrowsIfAlreadyInitialized) {
     if (eal_global_initialized_) {
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal,
-            l2fwd::dpdk::AlreadyInitializedException
+            l2fwd::dpdk::EalException
         );
     } else {
         // 如果未初始化，尝试构造（可能因为缺少 DPDK 环境而失败）
         // 这是在没有 DPDK 环境时的预期行为
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal,
-            l2fwd::dpdk::InitFailureException
+            l2fwd::dpdk::EalException
         );
     }
 }
 
 
 TEST_F(EalInitTests, ConstructorWithEmptyArgsThrows) {
-    // 空参数列表应该抛出 InvalidArgumentsException
+    // 空参数列表应该抛出 l2fwd::dpdk::EalException
     std::vector<std::string> empty_args;
     EXPECT_THROW(
         l2fwd::dpdk::EalInitializer eal(empty_args),
-        l2fwd::dpdk::InvalidArgumentsException
+        l2fwd::dpdk::EalException
     );
 }
 
@@ -155,8 +112,8 @@ TEST_F(EalInitTests, ConstructorWithEmptyArgsThrowsCorrectMessage) {
     std::vector<std::string> empty_args;
     try {
         l2fwd::dpdk::EalInitializer eal(empty_args);
-        FAIL() << "应该抛出 InvalidArgumentsException";
-    } catch (const l2fwd::dpdk::InvalidArgumentsException& e) {
+        FAIL() << "应该抛出 l2fwd::dpdk::EalException";
+    } catch (const l2fwd::dpdk::EalException& e) {
         EXPECT_STREQ(e.what(), "EAL 参数列表不能为空");
     }
 }
@@ -168,14 +125,14 @@ TEST_F(EalInitTests, ConstructorWithValidArgsThrowsIfAlreadyInitialized) {
         std::vector<std::string> args = {"test_program", "-c", "0x1"};
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal(args),
-            l2fwd::dpdk::AlreadyInitializedException
+            l2fwd::dpdk::EalException
         );
     } else {
         // 如果未初始化，尝试构造（可能因为缺少 DPDK 环境而失败）
         std::vector<std::string> args = {"test_program", "-c", "0x1"};
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal(args),
-            l2fwd::dpdk::InitFailureException
+            l2fwd::dpdk::EalException
         );
     }
 }
@@ -283,13 +240,13 @@ TEST_F(EalInitTests, DefaultConstructorUsesDefaultParams) {
     // 并检查抛出的异常类型
 
     if (eal_global_initialized_) {
-        // EAL 已初始化，应该抛出 AlreadyInitializedException
+        // EAL 已初始化，应该抛出 l2fwd::dpdk::EalException
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal,
-            l2fwd::dpdk::AlreadyInitializedException
+            l2fwd::dpdk::EalException
         );
     } else {
-        // EAL 未初始化，可能抛出 InitFailureException（DPDK 环境问题）
+        // EAL 未初始化，可能抛出 l2fwd::dpdk::EalException（DPDK 环境问题）
         // 或者成功（如果有 DPDK 环境）
         try {
             l2fwd::dpdk::EalInitializer eal;
@@ -297,7 +254,7 @@ TEST_F(EalInitTests, DefaultConstructorUsesDefaultParams) {
             EXPECT_TRUE(eal.is_initialized());
             EXPECT_GT(eal.get_argc(), 0);
             EXPECT_FALSE(eal.get_args().empty());
-        } catch (const l2fwd::dpdk::InitFailureException&) {
+        } catch (const l2fwd::dpdk::EalException&) {
             // DPDK 环境不可用，这是预期的
             SUCCEED();
         }
@@ -334,7 +291,7 @@ TEST_F(EalInitTests, ConstructorPreservesArgs) {
         for (std::size_t i = 0; i < test_args.size(); ++i) {
             EXPECT_EQ(saved_args[i], test_args[i]);
         }
-    } catch (const l2fwd::dpdk::InitFailureException&) {
+    } catch (const l2fwd::dpdk::EalException&) {
         // DPDK 环境不可用，跳过此测试
         GTEST_SKIP() << "DPDK 环境不可用，跳过参数保留测试";
     }
@@ -355,7 +312,7 @@ TEST_F(EalInitTests, SingleArgConstructor) {
     try {
         l2fwd::dpdk::EalInitializer eal(single_arg);
         EXPECT_TRUE(eal.is_initialized());
-    } catch (const l2fwd::dpdk::InitFailureException&) {
+    } catch (const l2fwd::dpdk::EalException&) {
         // DPDK 环境不可用
         GTEST_SKIP() << "DPDK 环境不可用，跳过单参数测试";
     }
@@ -382,7 +339,7 @@ TEST_F(EalInitTests, LargeArgsList) {
     try {
         l2fwd::dpdk::EalInitializer eal(large_args);
         EXPECT_TRUE(eal.is_initialized());
-    } catch (const l2fwd::dpdk::InitFailureException&) {
+    } catch (const l2fwd::dpdk::EalException&) {
         // DPDK 环境不可用
         GTEST_SKIP() << "DPDK 环境不可用，跳过大参数列表测试";
     }
@@ -409,7 +366,7 @@ TEST_F(EalInitTests, DestructorCallsCleanup) {
         } // 析构函数调用
         // 如果到达这里，析构函数成功执行
         SUCCEED();
-    } catch (const l2fwd::dpdk::InitFailureException&) {
+    } catch (const l2fwd::dpdk::EalException&) {
         // DPDK 环境不可用
         GTEST_SKIP() << "DPDK 环境不可用，跳过 RAII 测试";
     }
@@ -433,9 +390,9 @@ TEST_F(EalInitTests, PreventsDoubleInitialization) {
         // 第二个初始化应该失败
         EXPECT_THROW(
             l2fwd::dpdk::EalInitializer eal2,
-            l2fwd::dpdk::AlreadyInitializedException
+            l2fwd::dpdk::EalException
         );
-    } catch (const l2fwd::dpdk::InitFailureException&) {
+    } catch (const l2fwd::dpdk::EalException&) {
         // DPDK 环境不可用
         GTEST_SKIP() << "DPDK 环境不可用，跳过重复初始化测试";
     }

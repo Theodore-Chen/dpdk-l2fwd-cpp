@@ -63,12 +63,12 @@ TEST(PortManagerTest, InitPortInvalidPortId) {
     // 测试无效端口 ID
     EXPECT_THROW(
         manager.init_port(common::MAX_PORTS, mempool, config),
-        PortInitException
+        PortManagerException
     );
 
     EXPECT_THROW(
         manager.init_port(common::INVALID_PORT_ID, mempool, config),
-        PortInitException
+        PortManagerException
     );
 }
 
@@ -81,7 +81,7 @@ TEST(PortManagerTest, InitPortNullMempool) {
 
     EXPECT_THROW(
         manager.init_port(0, nullptr, config),
-        PortInitException
+        PortManagerException
     );
 }
 
@@ -113,7 +113,7 @@ TEST(PortManagerTest, GetPortStatusNotFound) {
 
     EXPECT_THROW(
         manager.get_port_status(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -124,7 +124,7 @@ TEST(PortManagerTest, GetMacAddrNotFound) {
 
     EXPECT_THROW(
         manager.get_mac_addr(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -135,7 +135,7 @@ TEST(PortManagerTest, GetLinkStatusNotFound) {
 
     EXPECT_THROW(
         manager.get_link_status(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -146,7 +146,7 @@ TEST(PortManagerTest, StartPortNotFound) {
 
     EXPECT_THROW(
         manager.start_port(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -157,7 +157,7 @@ TEST(PortManagerTest, StopPortNotFound) {
 
     EXPECT_THROW(
         manager.stop_port(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -168,17 +168,17 @@ TEST(PortManagerTest, PromiscuousPortNotFound) {
 
     EXPECT_THROW(
         manager.promiscuous_enable(0),
-        PortNotFoundException
+        PortManagerException
     );
 
     EXPECT_THROW(
         manager.promiscuous_disable(0),
-        PortNotFoundException
+        PortManagerException
     );
 
     EXPECT_THROW(
         manager.promiscuous_is_enabled(0),
-        PortNotFoundException
+        PortManagerException
     );
 }
 
@@ -234,7 +234,7 @@ TEST(PortManagerTest, InitPortsNullPointer) {
 
     EXPECT_THROW(
         manager.init_ports(nullptr, 1, mempool, config),
-        PortInitException
+        PortManagerException
     );
 }
 
