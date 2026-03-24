@@ -183,38 +183,36 @@ bool test_argument_parsing() {
 bool test_mempool_manager() {
     print_test_header("内存池管理测试");
 
-    try {
-        l2fwd::core::MempoolManager manager;
+    l2fwd::core::MempoolManager manager;
 
-        l2fwd::core::MempoolManagerConfig config;
-        config.nb_mbufs = 1024;
-        config.mbuf_data_size = 2048;
-        config.cache_size = 32;
-        config.socket_id = l2fwd::common::SOCKET_ID_ANY;
+    l2fwd::core::MempoolManagerConfig config;
+    config.nb_mbufs = 1024;
+    config.mbuf_data_size = 2048;
+    config.cache_size = 32;
+    config.socket_id = l2fwd::common::SOCKET_ID_ANY;
 
-        std::string pool_name = manager.create_mempool("test_pool", config);
-
-        if (pool_name.empty()) {
-            std::cout << "错误: 内存池创建失败\n";
-            return false;
-        }
-
-        l2fwd::core::Mempool* pool = manager.get_mempool("test_pool");
-        if (pool == nullptr) {
-            std::cout << "错误: 无法获取创建的内存池\n";
-            return false;
-        }
-
-        std::cout << "内存池创建成功: " << pool_name << "\n";
-
-        print_test_result("内存池管理测试", true);
-        return true;
-
-    } catch (const std::exception& e) {
-        std::cout << "异常: " << e.what() << "\n";
+    auto create_result = manager.create_mempool("test_pool", config);
+    if (create_result.is_err()) {
+        l2fwd::core::MempoolError error = create_result.unwrap_err();
+        std::cout << "错误: 内存池创建失败: "
+                  << l2fwd::core::get_error_message(error) << "\n";
         print_test_result("内存池管理测试", false);
         return false;
     }
+
+    std::string pool_name = create_result.unwrap();
+
+    l2fwd::core::Mempool* pool = manager.get_mempool("test_pool");
+    if (pool == nullptr) {
+        std::cout << "错误: 无法获取创建的内存池\n";
+        print_test_result("内存池管理测试", false);
+        return false;
+    }
+
+    std::cout << "内存池创建成功: " << pool_name << "\n";
+
+    print_test_result("内存池管理测试", true);
+    return true;
 }
 
 

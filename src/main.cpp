@@ -248,13 +248,14 @@ int main(int argc, char* argv[]) {
         pool_config.cache_size = l2fwd::common::MBUF_CACHE_SIZE;
         pool_config.socket_id = l2fwd::common::SOCKET_ID_ANY;
 
-        try {
-            mempool_manager.create_mempool("mempool", pool_config);
-            L2FWD_LOG_INFO("%s", "内存池创建成功");
-        } catch (const l2fwd::core::MempoolManagerException& e) {
-            L2FWD_LOG_ERROR("内存池创建失败: %s", e.what());
+        auto create_result = mempool_manager.create_mempool("mempool", pool_config);
+        if (create_result.is_err()) {
+            l2fwd::core::MempoolError error = create_result.unwrap_err();
+            L2FWD_LOG_ERROR("内存池创建失败: %s",
+                           l2fwd::core::get_error_message(error));
             return EXIT_CODE_MEMPOOL_ERROR;
         }
+        L2FWD_LOG_INFO("%s", "内存池创建成功");
 
         // 6. 解析端口列表
         std::vector<l2fwd::common::port_id> port_ids =
@@ -284,10 +285,11 @@ int main(int argc, char* argv[]) {
         }
 
         for (l2fwd::common::port_id port_id : port_ids) {
-            try {
-                mempool_manager.bind_port(port_id, "mempool");
-            } catch (const l2fwd::core::MempoolManagerException& e) {
-                L2FWD_LOG_ERROR("端口 %u 绑定内存池失败: %s", port_id, e.what());
+            auto bind_result = mempool_manager.bind_port(port_id, "mempool");
+            if (bind_result.is_err()) {
+                l2fwd::core::MempoolError error = bind_result.unwrap_err();
+                L2FWD_LOG_ERROR("端口 %u 绑定内存池失败: %s", port_id,
+                               l2fwd::core::get_error_message(error));
                 return EXIT_CODE_PORT_ERROR;
             }
         }

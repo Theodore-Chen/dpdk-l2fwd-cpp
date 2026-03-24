@@ -138,10 +138,9 @@ TEST(MempoolManagerTest, GetMempoolNotFound) {
 TEST(MempoolManagerTest, GetMempoolConfigNotFound) {
     MempoolManager manager;
 
-    EXPECT_THROW(
-        manager.get_mempool_config("nonexistent"),
-        l2fwd::core::MempoolManagerException
-    );
+    auto result = manager.get_mempool_config("nonexistent");
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::not_found);
 }
 
 
@@ -149,10 +148,9 @@ TEST(MempoolManagerTest, GetMempoolConfigNotFound) {
 TEST(MempoolManagerTest, GetPoolStatusNotFound) {
     MempoolManager manager;
 
-    EXPECT_THROW(
-        manager.get_pool_status("nonexistent"),
-        l2fwd::core::MempoolManagerException
-    );
+    auto result = manager.get_pool_status("nonexistent");
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::not_found);
 }
 
 
@@ -160,10 +158,9 @@ TEST(MempoolManagerTest, GetPoolStatusNotFound) {
 TEST(MempoolManagerTest, DestroyMempoolNotFound) {
     MempoolManager manager;
 
-    EXPECT_THROW(
-        manager.destroy_mempool("nonexistent"),
-        l2fwd::core::MempoolManagerException
-    );
+    auto result = manager.destroy_mempool("nonexistent");
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::not_found);
 }
 
 
@@ -204,10 +201,9 @@ TEST(MempoolManagerTest, UnbindPort) {
 TEST(MempoolManagerTest, BindPortMempoolNotFound) {
     MempoolManager manager;
 
-    EXPECT_THROW(
-        manager.bind_port(0, "nonexistent"),
-        l2fwd::core::MempoolManagerException
-    );
+    auto result = manager.bind_port(0, "nonexistent");
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), l2fwd::core::MempoolError::mempool_not_found);
 }
 
 
@@ -223,15 +219,13 @@ TEST(MempoolManagerTest, GetBoundPortCount) {
 TEST(MempoolManagerTest, InvalidPortId) {
     MempoolManager manager;
 
-    EXPECT_THROW(
-        manager.bind_port(common::MAX_PORTS, "test"),
-        MempoolManagerException
-    );
+    auto result1 = manager.bind_port(common::MAX_PORTS, "test");
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), l2fwd::core::MempoolError::invalid_port_id);
 
-    EXPECT_THROW(
-        manager.bind_port(common::INVALID_PORT_ID, "test"),
-        MempoolManagerException
-    );
+    auto result2 = manager.bind_port(common::INVALID_PORT_ID, "test");
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), l2fwd::core::MempoolError::invalid_port_id);
 }
 
 

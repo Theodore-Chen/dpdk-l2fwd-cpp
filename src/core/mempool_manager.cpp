@@ -76,14 +76,19 @@ Mempool::Mempool(const std::string& name, const MempoolConfig& config)
         "ring_mp_mc"
     );
 
+    // 创建失败时终止程序（参数应在调用前验证）
     if (mempool_ == nullptr) {
-        throw MempoolException(
-            "创建内存池 '" + name_ + "' 失败" +
-            " (nb_mbufs: " + std::to_string(config_.nb_mbufs) +
-            ", mbuf_data_size: " + std::to_string(config_.mbuf_data_size) +
-            ", cache_size: " + std::to_string(config_.cache_size) +
-            ", socket_id: " + std::to_string(config_.socket_id) + ")"
+        // 记录错误后终止
+        std::fprintf(stderr,
+            "创建内存池 '%s' 失败 "
+            "(nb_mbufs: %u, mbuf_data_size: %u, cache_size: %u, socket_id: %u)\n",
+            name_.c_str(),
+            config_.nb_mbufs,
+            config_.mbuf_data_size,
+            config_.cache_size,
+            config_.socket_id
         );
+        std::terminate();
     }
 }
 
@@ -333,27 +338,22 @@ MempoolManager::~MempoolManager() {
 // 内存池创建和销毁
 // ----------------------------------------------------------------------------
 
-std::string MempoolManager::create_mempool(const std::string& name,
-                                           const MempoolManagerConfig& config) {
+common::result<std::string, MempoolError> MempoolManager::create_mempool(
+    const std::string& name,
+    const MempoolManagerConfig& config) {
     // 验证名称
     if (!validate_name(name)) {
-        throw MempoolManagerException(
-            "Invalid mempool name: " + name
-        );
+        return common::err<std::string>(MempoolError::invalid_name);
     }
 
     // 检查是否已存在
     if (has_mempool(name)) {
-        throw MempoolManagerException(
-            "Mempool already exists: " + name
-        );
+        return common::err<std::string>(MempoolError::already_exists);
     }
 
     // 验证配置
     if (!validate_config(config)) {
-        throw MempoolManagerException(
-            "Invalid mempool configuration"
-        );
+        return common::err<std::string>(MempoolError::invalid_config);
     }
 
     // 转换为 Mempool 配置
@@ -364,31 +364,22 @@ std::string MempoolManager::create_mempool(const std::string& name,
     pool_config.socket_id = config.socket_id;
     pool_config.private_data_size = 0;
 
-    // 创建内存池
-    try {
-        std::unique_ptr<Mempool> mempool(
-            new Mempool(name, pool_config)
-        );
-        mempools_[name] = std::move(mempool);
-    } catch (const MempoolException& e) {
-        throw MempoolManagerException(
-            "Failed to create mempool: " + std::string(e.what())
-        );
-    }
+    // 创建内存池（参数已验证，失败时终止）
+    std::unique_ptr<Mempool> mempool(new Mempool(name, pool_config));
+    mempools_[name] = std::move(mempool);
 
     // 初始化端口集合
     mempool_to_ports_[name] = std::set<common::port_id>();
 
-    return name;
+    return common::ok<std::string, MempoolError>(name);
 }
 
 
-std::string MempoolManager::create_mempool(const MempoolManagerConfig& config) {
+common::result<std::string, MempoolError> MempoolManager::create_mempool(
+    const MempoolManagerConfig& config) {
     // 验证配置
     if (!validate_config(config)) {
-        throw MempoolManagerException(
-            "Invalid mempool configuration"
-        );
+        return common::err<std::string>(MempoolError::invalid_config);
     }
 
     // 生成唯一名称
@@ -399,12 +390,11 @@ std::string MempoolManager::create_mempool(const MempoolManagerConfig& config) {
 }
 
 
-void MempoolManager::destroy_mempool(const std::string& name) {
+common::result<void, MempoolError> MempoolManager::destroy_mempool(
+    const std::string& name) {
     // 检查是否存在
     if (!has_mempool(name)) {
-        throw MempoolManagerException(
-            "Mempool not found: " + name
-        );
+        return common::err<void, MempoolError>(MempoolError::not_found);
     }
 
     // 解绑所有端口
@@ -420,6 +410,8 @@ void MempoolManager::destroy_mempool(const std::string& name) {
 
     // 删除内存池
     mempools_.erase(name);
+
+    return common::ok<MempoolError>();
 }
 
 
@@ -441,20 +433,17 @@ void MempoolManager::destroy_all() {
 // 端口绑定管理
 // ----------------------------------------------------------------------------
 
-void MempoolManager::bind_port(common::port_id port_id,
-                               const std::string& mempool_name) {
+common::result<void, MempoolError> MempoolManager::bind_port(
+    common::port_id port_id,
+    const std::string& mempool_name) {
     // 检查端口 ID 是否有效
     if (!is_valid_port_id(port_id)) {
-        throw MempoolManagerException(
-            "Invalid port ID: " + std::to_string(port_id)
-        );
+        return common::err<void, MempoolError>(MempoolError::invalid_port_id);
     }
 
     // 检查内存池是否存在
     if (!has_mempool(mempool_name)) {
-        throw MempoolManagerException(
-            "Mempool not found: " + mempool_name
-        );
+        return common::err<void, MempoolError>(MempoolError::mempool_not_found);
     }
 
     std::size_t port_idx = static_cast<std::size_t>(port_id);
@@ -462,10 +451,7 @@ void MempoolManager::bind_port(common::port_id port_id,
     // 检查端口是否已绑定到其他内存池
     if (!port_to_mempool_[port_idx].empty() &&
         port_to_mempool_[port_idx] != mempool_name) {
-        throw MempoolManagerException(
-            "Port " + std::to_string(port_id) +
-            " already bound to mempool: " + port_to_mempool_[port_idx]
-        );
+        return common::err<void, MempoolError>(MempoolError::port_already_bound);
     }
 
     // 绑定端口（如果尚未绑定）
@@ -473,6 +459,8 @@ void MempoolManager::bind_port(common::port_id port_id,
         port_to_mempool_[port_idx] = mempool_name;
         mempool_to_ports_[mempool_name].insert(port_id);
     }
+
+    return common::ok<MempoolError>();
 }
 
 
@@ -588,12 +576,11 @@ std::vector<std::string> MempoolManager::get_mempool_names() const {
 // 状态信息查询
 // ----------------------------------------------------------------------------
 
-MempoolPoolStatus MempoolManager::get_pool_status(const std::string& name) const {
+common::result<MempoolPoolStatus, MempoolError> MempoolManager::get_pool_status(
+    const std::string& name) const {
     // 检查是否存在
     if (!has_mempool(name)) {
-        throw MempoolManagerException(
-            "Mempool not found: " + name
-        );
+        return common::err<MempoolPoolStatus, MempoolError>(MempoolError::not_found);
     }
 
     MempoolPoolStatus status;
@@ -613,7 +600,7 @@ MempoolPoolStatus MempoolManager::get_pool_status(const std::string& name) const
 
     status.bound_port_count = get_bound_port_count(name);
 
-    return status;
+    return common::ok<MempoolPoolStatus, MempoolError>(status);
 }
 
 
@@ -642,18 +629,17 @@ MempoolUsageStats MempoolManager::get_usage_stats() const {
 }
 
 
-MempoolConfig MempoolManager::get_mempool_config(const std::string& name) const {
+common::result<MempoolConfig, MempoolError> MempoolManager::get_mempool_config(
+    const std::string& name) const {
     // 检查是否存在
     if (!has_mempool(name)) {
-        throw MempoolManagerException(
-            "Mempool not found: " + name
-        );
+        return common::err<MempoolConfig, MempoolError>(MempoolError::not_found);
     }
 
     const Mempool* pool = get_mempool(name);
     if (pool == nullptr) {
         MempoolConfig config;
-        return config;
+        return common::ok<MempoolConfig, MempoolError>(config);
     }
 
     // 从内存池获取配置（通过查询其属性）
@@ -664,7 +650,7 @@ MempoolConfig MempoolManager::get_mempool_config(const std::string& name) const 
     config.socket_id = pool->get_socket_id();
     config.private_data_size = 0;
 
-    return config;
+    return common::ok<MempoolConfig, MempoolError>(config);
 }
 
 

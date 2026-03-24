@@ -7,12 +7,12 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
+#include "common/result.hpp"
 
 // DPDK mempool 头文件
 extern "C" {
@@ -75,23 +75,55 @@ namespace {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief 内存池异常
-class MempoolException : public std::runtime_error {
-public:
-    explicit MempoolException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief 内存池错误类型
+enum class MempoolError {
+    /// @brief 名称无效
+    invalid_name,
+    /// @brief 内存池已存在
+    already_exists,
+    /// @brief 配置无效
+    invalid_config,
+    /// @brief 创建失败
+    create_failed,
+    /// @brief 内存池不存在
+    not_found,
+    /// @brief 端口 ID 无效
+    invalid_port_id,
+    /// @brief 端口已绑定到其他内存池
+    port_already_bound,
+    /// @brief 内存池未找到（用于绑定操作）
+    mempool_not_found
 };
 
 
-/// @brief 内存池管理器异常
-class MempoolManagerException : public std::runtime_error {
-public:
-    explicit MempoolManagerException(const std::string& msg)
-        : std::runtime_error(msg) {}
-};
+/// @brief 获取错误描述信息
+/// @param error 错误类型
+/// @return 错误描述字符串
+inline const char* get_error_message(MempoolError error) {
+    switch (error) {
+        case MempoolError::invalid_name:
+            return "无效的内存池名称";
+        case MempoolError::already_exists:
+            return "内存池已存在";
+        case MempoolError::invalid_config:
+            return "无效的内存池配置";
+        case MempoolError::create_failed:
+            return "内存池创建失败";
+        case MempoolError::not_found:
+            return "内存池不存在";
+        case MempoolError::invalid_port_id:
+            return "无效的端口 ID";
+        case MempoolError::port_already_bound:
+            return "端口已绑定到其他内存池";
+        case MempoolError::mempool_not_found:
+            return "内存池未找到";
+        default:
+            return "未知错误";
+    }
+}
 
 
 // ============================================================================
@@ -170,10 +202,10 @@ public:
     // 构造函数和析构函数
     // ========================================================================
 
-    /// @brief 构造函数
+    /// @brief 构造函数（内部使用）
     /// @param name 内存池名称
     /// @param config 内存池配置
-    /// @throws MempoolException 创建失败
+    /// @note 创建失败时程序会终止（用于内部已验证的场景）
     Mempool(const std::string& name, const MempoolConfig& config);
 
     /// @brief 禁止拷贝
@@ -479,24 +511,21 @@ public:
     /// @brief 创建内存池
     /// @param name 内存池名称
     /// @param config 内存池配置
-    /// @return 实际创建的内存池名称
-    /// @throws MempoolManagerException 内存池已存在
-    /// @throws MempoolManagerException 配置无效
-    /// @throws MempoolManagerException 创建失败
-    std::string create_mempool(const std::string& name,
-                               const MempoolManagerConfig& config);
+    /// @return Result<string, MempoolError> 成功返回实际创建的内存池名称
+    common::result<std::string, MempoolError> create_mempool(
+        const std::string& name,
+        const MempoolManagerConfig& config);
 
     /// @brief 创建内存池（自动生成名称）
     /// @param config 内存池配置
-    /// @return 创建的内存池名称
-    /// @throws MempoolManagerException 创建失败
-    /// @throws MempoolManagerException 配置无效
-    std::string create_mempool(const MempoolManagerConfig& config);
+    /// @return Result<string, MempoolError> 成功返回创建的内存池名称
+    common::result<std::string, MempoolError> create_mempool(
+        const MempoolManagerConfig& config);
 
     /// @brief 销毁指定内存池
     /// @param name 内存池名称
-    /// @throws MempoolManagerException 内存池不存在
-    void destroy_mempool(const std::string& name);
+    /// @return Result<void, MempoolError> 成功返回 void，失败返回错误
+    common::result<void, MempoolError> destroy_mempool(const std::string& name);
 
     /// @brief 销毁所有内存池
     void destroy_all();
@@ -509,9 +538,10 @@ public:
     /// @brief 绑定端口到内存池
     /// @param port_id 端口 ID
     /// @param mempool_name 内存池名称
-    /// @throws MempoolManagerException 内存池不存在
-    /// @throws MempoolManagerException 端口已绑定到其他内存池
-    void bind_port(common::port_id port_id, const std::string& mempool_name);
+    /// @return Result<void, MempoolError> 成功返回 void，失败返回错误
+    common::result<void, MempoolError> bind_port(
+        common::port_id port_id,
+        const std::string& mempool_name);
 
     /// @brief 解绑端口
     /// @param port_id 端口 ID
@@ -572,9 +602,9 @@ public:
 
     /// @brief 获取内存池状态信息
     /// @param name 内存池名称
-    /// @return 内存池状态信息
-    /// @throws MempoolManagerException 内存池不存在
-    MempoolPoolStatus get_pool_status(const std::string& name) const;
+    /// @return Result<MempoolPoolStatus, MempoolError> 成功返回状态信息
+    common::result<MempoolPoolStatus, MempoolError> get_pool_status(
+        const std::string& name) const;
 
     /// @brief 获取使用统计信息
     /// @return 使用统计信息
@@ -582,9 +612,9 @@ public:
 
     /// @brief 获取内存池配置
     /// @param name 内存池名称
-    /// @return 内存池配置
-    /// @throws MempoolManagerException 内存池不存在
-    MempoolConfig get_mempool_config(const std::string& name) const;
+    /// @return Result<MempoolConfig, MempoolError> 成功返回配置
+    common::result<MempoolConfig, MempoolError> get_mempool_config(
+        const std::string& name) const;
 
 
     // ========================================================================
