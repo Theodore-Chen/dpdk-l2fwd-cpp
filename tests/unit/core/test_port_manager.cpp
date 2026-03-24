@@ -61,15 +61,13 @@ TEST(PortManagerTest, InitPortInvalidPortId) {
     PortManagerConfig config;
 
     // 测试无效端口 ID
-    EXPECT_THROW(
-        manager.init_port(common::MAX_PORTS, mempool, config),
-        PortManagerException
-    );
+    auto result1 = manager.init_port(common::MAX_PORTS, mempool, config);
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), PortError::invalid_port_id);
 
-    EXPECT_THROW(
-        manager.init_port(common::INVALID_PORT_ID, mempool, config),
-        PortManagerException
-    );
+    auto result2 = manager.init_port(common::INVALID_PORT_ID, mempool, config);
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), PortError::invalid_port_id);
 }
 
 
@@ -79,10 +77,9 @@ TEST(PortManagerTest, InitPortNullMempool) {
 
     PortManagerConfig config;
 
-    EXPECT_THROW(
-        manager.init_port(0, nullptr, config),
-        PortManagerException
-    );
+    auto result = manager.init_port(0, nullptr, config);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::null_mempool);
 }
 
 
@@ -111,10 +108,9 @@ TEST(PortManagerTest, GetPortCount) {
 TEST(PortManagerTest, GetPortStatusNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.get_port_status(0),
-        PortManagerException
-    );
+    auto result = manager.get_port_status(0);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -122,10 +118,9 @@ TEST(PortManagerTest, GetPortStatusNotFound) {
 TEST(PortManagerTest, GetMacAddrNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.get_mac_addr(0),
-        PortManagerException
-    );
+    auto result = manager.get_mac_addr(0);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -133,10 +128,9 @@ TEST(PortManagerTest, GetMacAddrNotFound) {
 TEST(PortManagerTest, GetLinkStatusNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.get_link_status(0),
-        PortManagerException
-    );
+    auto result = manager.get_link_status(0);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -144,10 +138,9 @@ TEST(PortManagerTest, GetLinkStatusNotFound) {
 TEST(PortManagerTest, StartPortNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.start_port(0),
-        PortManagerException
-    );
+    auto result = manager.start_port(0);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -155,10 +148,9 @@ TEST(PortManagerTest, StartPortNotFound) {
 TEST(PortManagerTest, StopPortNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.stop_port(0),
-        PortManagerException
-    );
+    auto result = manager.stop_port(0);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -166,20 +158,17 @@ TEST(PortManagerTest, StopPortNotFound) {
 TEST(PortManagerTest, PromiscuousPortNotFound) {
     PortManager manager;
 
-    EXPECT_THROW(
-        manager.promiscuous_enable(0),
-        PortManagerException
-    );
+    auto result1 = manager.promiscuous_enable(0);
+    EXPECT_TRUE(result1.is_err());
+    EXPECT_EQ(result1.unwrap_err(), PortError::port_not_found);
 
-    EXPECT_THROW(
-        manager.promiscuous_disable(0),
-        PortManagerException
-    );
+    auto result2 = manager.promiscuous_disable(0);
+    EXPECT_TRUE(result2.is_err());
+    EXPECT_EQ(result2.unwrap_err(), PortError::port_not_found);
 
-    EXPECT_THROW(
-        manager.promiscuous_is_enabled(0),
-        PortManagerException
-    );
+    auto result3 = manager.promiscuous_is_enabled(0);
+    EXPECT_TRUE(result3.is_err());
+    EXPECT_EQ(result3.unwrap_err(), PortError::port_not_found);
 }
 
 
@@ -219,8 +208,8 @@ TEST(PortManagerTest, InitPortsEmpty) {
     PortManagerConfig config;
 
     // 空列表应该不抛出异常
-    manager.init_ports(nullptr, 0, mempool, config);
-
+    auto result = manager.init_ports(nullptr, 0, mempool, config);
+    EXPECT_TRUE(result.is_ok());
     EXPECT_EQ(manager.get_port_count(), 0);
 }
 
@@ -232,10 +221,9 @@ TEST(PortManagerTest, InitPortsNullPointer) {
     Mempool* mempool = nullptr;
     PortManagerConfig config;
 
-    EXPECT_THROW(
-        manager.init_ports(nullptr, 1, mempool, config),
-        PortManagerException
-    );
+    auto result = manager.init_ports(nullptr, 1, mempool, config);
+    EXPECT_TRUE(result.is_err());
+    EXPECT_EQ(result.unwrap_err(), PortError::null_port_ids_array);
 }
 
 
@@ -254,6 +242,31 @@ TEST(PortManagerTest, StopAllPortsEmpty) {
 
     // 空管理器不应该抛出异常
     EXPECT_NO_THROW(manager.stop_all_ports());
+}
+
+
+/// @brief 测试 PortError 枚举值
+TEST(PortErrorTest, EnumValues) {
+    // 验证 PortError 枚举可以正确比较
+    PortError err1 = PortError::invalid_port_id;
+    PortError err2 = PortError::port_not_found;
+
+    EXPECT_NE(err1, err2);
+    EXPECT_EQ(err1, PortError::invalid_port_id);
+
+    // 测试错误信息获取
+    const char* msg = get_error_message(err1);
+    EXPECT_NE(msg, nullptr);
+    EXPECT_STREQ(msg, "Invalid port ID");
+
+    msg = get_error_message(err2);
+    EXPECT_STREQ(msg, "Port not found");
+
+    msg = get_error_message(PortError::port_already_exists);
+    EXPECT_STREQ(msg, "Port already exists");
+
+    msg = get_error_message(PortError::null_mempool);
+    EXPECT_STREQ(msg, "Null mempool");
 }
 
 
@@ -295,4 +308,3 @@ TEST(PortStatusTest, DefaultConstructor) {
 } // namespace test
 } // namespace core
 } // namespace l2fwd
-

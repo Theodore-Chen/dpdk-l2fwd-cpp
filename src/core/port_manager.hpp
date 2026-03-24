@@ -4,11 +4,11 @@
 
 #include <array>
 #include <cstdint>
-#include <stdexcept>
 #include <string>
 
 #include "common/types.hpp"
 #include "common/constants.hpp"
+#include "common/result.hpp"
 #include "core/mempool_manager.hpp"
 
 // DPDK ethdev 头文件
@@ -39,15 +39,48 @@ namespace {
 
 
 // ============================================================================
-// 异常类型定义
+// 错误类型定义
 // ============================================================================
 
-/// @brief 端口管理器异常
-class PortManagerException : public std::runtime_error {
-public:
-    explicit PortManagerException(const std::string& msg)
-        : std::runtime_error(msg) {}
+/// @brief 端口管理器错误类型
+enum class PortError {
+    /// @brief 无效的端口 ID
+    invalid_port_id,
+    /// @brief 端口不存在
+    port_not_found,
+    /// @brief 端口已存在
+    port_already_exists,
+    /// @brief 端口已启动
+    port_already_started,
+    /// @brief 端口未启动
+    port_not_started,
+    /// @brief 空内存池
+    null_mempool,
+    /// @brief 空端口 ID 数组
+    null_port_ids_array,
+    /// @brief DPDK 配置失败
+    configure_failed,
+    /// @brief RX 队列设置失败
+    rx_queue_setup_failed,
+    /// @brief TX 队列设置失败
+    tx_queue_setup_failed,
+    /// @brief 无效的队列 ID
+    invalid_queue_id,
+    /// @brief 端口未配置
+    port_not_configured,
+    /// @brief 启动端口失败
+    start_failed,
+    /// @brief 停止端口失败
+    stop_failed,
+    /// @brief promiscuous 模式操作失败
+    promiscuous_failed
 };
+
+
+/// @brief 获取 PortError 对应的错误信息
+/// @param error 错误类型
+/// @return 错误信息字符串
+const char* get_error_message(PortError error);
 
 
 // ============================================================================
@@ -375,22 +408,21 @@ public:
     /// @param port_id 端口 ID
     /// @param mempool 内存池指针
     /// @param config 端口配置
-    /// @throws PortManagerException 初始化失败
-    /// @throws PortManagerException 端口已存在
-    void init_port(common::port_id port_id,
-                   Mempool* mempool,
-                   const PortManagerConfig& config);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> init_port(common::port_id port_id,
+                                              Mempool* mempool,
+                                              const PortManagerConfig& config);
 
     /// @brief 初始化多个端口
     /// @param port_ids 端口 ID 数组
     /// @param nb_ports 端口数量
     /// @param mempool 内存池指针
     /// @param config 端口配置
-    /// @throws PortManagerException 初始化失败
-    void init_ports(const common::port_id* port_ids,
-                    uint16_t nb_ports,
-                    Mempool* mempool,
-                    const PortManagerConfig& config);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> init_ports(const common::port_id* port_ids,
+                                               uint16_t nb_ports,
+                                               Mempool* mempool,
+                                               const PortManagerConfig& config);
 
 
     // ========================================================================
@@ -399,18 +431,16 @@ public:
 
     /// @brief 启动指定端口
     /// @param port_id 端口 ID
-    /// @throws PortManagerException 端口不存在
-    /// @throws PortManagerException 启动失败
-    void start_port(common::port_id port_id);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> start_port(common::port_id port_id);
 
     /// @brief 启动所有已初始化的端口
     void start_all_ports();
 
     /// @brief 停止指定端口
     /// @param port_id 端口 ID
-    /// @throws PortManagerException 端口不存在
-    /// @throws PortManagerException 停止失败
-    void stop_port(common::port_id port_id);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> stop_port(common::port_id port_id);
 
     /// @brief 停止所有已启动的端口
     void stop_all_ports();
@@ -422,19 +452,18 @@ public:
 
     /// @brief 启用指定端口的 promiscuous 模式
     /// @param port_id 端口 ID
-    /// @throws PortManagerException 端口不存在
-    void promiscuous_enable(common::port_id port_id);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> promiscuous_enable(common::port_id port_id);
 
     /// @brief 禁用指定端口的 promiscuous 模式
     /// @param port_id 端口 ID
-    /// @throws PortManagerException 端口不存在
-    void promiscuous_disable(common::port_id port_id);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> promiscuous_disable(common::port_id port_id);
 
     /// @brief 检查端口是否启用了 promiscuous 模式
     /// @param port_id 端口 ID
-    /// @return true 已启用，false 未启用
-    /// @throws PortManagerException 端口不存在
-    bool promiscuous_is_enabled(common::port_id port_id) const;
+    /// @return Result<bool, PortError> 成功返回是否启用，失败返回错误
+    common::result<bool, PortError> promiscuous_is_enabled(common::port_id port_id) const;
 
 
     // ========================================================================
@@ -443,21 +472,18 @@ public:
 
     /// @brief 获取指定端口的 MAC 地址
     /// @param port_id 端口 ID
-    /// @return MAC 地址
-    /// @throws PortManagerException 端口不存在
-    MacAddr get_mac_addr(common::port_id port_id) const;
+    /// @return Result<MacAddr, PortError> 成功返回 MAC 地址，失败返回错误
+    common::result<MacAddr, PortError> get_mac_addr(common::port_id port_id) const;
 
     /// @brief 获取指定端口的链路状态
     /// @param port_id 端口 ID
-    /// @return 链路状态信息
-    /// @throws PortManagerException 端口不存在
-    LinkStatus get_link_status(common::port_id port_id) const;
+    /// @return Result<LinkStatus, PortError> 成功返回链路状态，失败返回错误
+    common::result<LinkStatus, PortError> get_link_status(common::port_id port_id) const;
 
     /// @brief 获取指定端口的完整状态信息
     /// @param port_id 端口 ID
-    /// @return 端口状态信息
-    /// @throws PortManagerException 端口不存在
-    PortStatus get_port_status(common::port_id port_id) const;
+    /// @return Result<PortStatus, PortError> 成功返回端口状态，失败返回错误
+    common::result<PortStatus, PortError> get_port_status(common::port_id port_id) const;
 
 
     // ========================================================================
@@ -547,26 +573,27 @@ private:
     /// @brief 配置端口
     /// @param port_id 端口 ID
     /// @param config 端口配置
-    /// @throws PortManagerException 配置失败
-    void configure_port(common::port_id port_id, const PortManagerConfig& config);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> configure_port(common::port_id port_id,
+                                                    const PortManagerConfig& config);
 
     /// @brief 设置 RX 队列
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
     /// @param config RX 队列配置
-    /// @throws PortManagerException 配置失败
-    void setup_rx_queue(common::port_id port_id,
-                        common::queue_id queue_id,
-                        const RxQueueConfig& config);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> setup_rx_queue(common::port_id port_id,
+                                                    common::queue_id queue_id,
+                                                    const RxQueueConfig& config);
 
     /// @brief 设置 TX 队列
     /// @param port_id 端口 ID
     /// @param queue_id 队列 ID
     /// @param config TX 队列配置
-    /// @throws PortManagerException 配置失败
-    void setup_tx_queue(common::port_id port_id,
-                        common::queue_id queue_id,
-                        const TxQueueConfig& config);
+    /// @return Result<void, PortError> 成功返回 ok()，失败返回具体错误
+    common::result<void, PortError> setup_tx_queue(common::port_id port_id,
+                                                    common::queue_id queue_id,
+                                                    const TxQueueConfig& config);
 
 
     // ========================================================================

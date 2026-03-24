@@ -294,14 +294,14 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        try {
-            port_manager.init_ports(port_ids.data(), port_count, mempool, port_config);
-            port_manager.start_all_ports();
-            L2FWD_LOG_INFO("端口初始化成功: %u 个端口", port_count);
-        } catch (const l2fwd::core::PortManagerException& e) {
-            L2FWD_LOG_ERROR("端口初始化失败: %s", e.what());
+        auto init_result = port_manager.init_ports(port_ids.data(), port_count, mempool, port_config);
+        if (init_result.is_err()) {
+            l2fwd::core::PortError error = init_result.unwrap_err();
+            L2FWD_LOG_ERROR("端口初始化失败: %s", l2fwd::core::get_error_message(error));
             return EXIT_CODE_PORT_ERROR;
         }
+        port_manager.start_all_ports();
+        L2FWD_LOG_INFO("端口初始化成功: %u 个端口", port_count);
 
         // 8. 分配端口到 lcore
         l2fwd::core::LcoreQueueManager queue_manager;
@@ -365,11 +365,7 @@ int main(int argc, char* argv[]) {
         l2fwd::forwarding::L2fwdMainLoop::set_force_quit(true);
         scheduler.wait_all_workers();
 
-        try {
-            port_manager.stop_all_ports();
-        } catch (const l2fwd::core::PortManagerException& e) {
-            L2FWD_LOG_ERROR("停止端口失败: %s", e.what());
-        }
+        port_manager.stop_all_ports();
 
         L2FWD_LOG_INFO("%s", "DPDK l2fwd 正常退出");
         return EXIT_CODE_SUCCESS;
