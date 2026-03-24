@@ -47,6 +47,11 @@
       "id": 8,
       "name": "无异常重构",
       "description": "彻底移除异常支持，精简大模块，减少代码量至4000行以下"
+    },
+    {
+      "id": 9,
+      "name": "测试完善",
+      "description": "修复测试失败问题，增加真实硬件测试，完善测试覆盖率"
     }
   ],
   "tasks": [
@@ -1459,10 +1464,200 @@
       "estimated_hours": 3,
       "files": [".refactor/progress.md"],
       "status": "completed"
+    },
+    {
+      "id": "T060",
+      "name": "修复 LcoreScheduler 测试失败",
+      "phase": 9,
+      "description": "修复 3 个 LcoreScheduler 测试失败问题：LaunchAndWait、TaskReturnValue、MultipleLaunches。问题根因是 get_worker_lcores() 返回了未实际初始化的 lcore，导致 rte_eal_mp_remote_launch 无法正常执行任务。",
+      "dependencies": [],
+      "acceptance_criteria": [
+        "LcoreSchedulerTest.LaunchAndWait 测试通过",
+        "LcoreSchedulerTest.TaskReturnValue 测试通过",
+        "LcoreSchedulerTest.MultipleLaunches 测试通过",
+        "所有单元测试通过（0 失败）"
+      ],
+      "priority": "P0",
+      "test_requirements": {
+        "unit": "所有 LcoreScheduler 测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 2,
+      "files": [
+        "tests/unit/core/test_lcore_scheduler.cpp",
+        "src/core/lcore_scheduler.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T061",
+      "name": "添加真实网卡系统测试",
+      "phase": 9,
+      "description": "使用已绑定的 Mellanox ConnectX-4 Lx 网卡（08:00.0, 08:00.1）进行真实硬件测试。包括端口初始化、数据包收发、端口对转发验证。当前系统测试使用 --no-pci，无法验证真实转发功能。",
+      "dependencies": ["T060"],
+      "acceptance_criteria": [
+        "添加真实硬件系统测试用例（需使用 -a 08:00.0 -a 08:00.1）",
+        "端口初始化测试通过（Port 0, Port 1）",
+        "端口对转发测试通过（Port 0 ↔ Port 1）",
+        "MAC 地址更新测试通过",
+        "统计收集测试通过",
+        "系统测试 5/5 以上通过"
+      ],
+      "priority": "P0",
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "需要 Mellanox CX4 网卡绑定到 vfio-pci"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 4,
+      "files": [
+        "tests/system/test_l2fwd_system.cpp",
+        "tests/system/test_l2fwd_hardware.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T062",
+      "name": "完善端口初始化测试",
+      "phase": 9,
+      "description": "扩展 test_port_manager.cpp 测试覆盖，增加端口配置、队列设置、端口启动/停止、链路状态检查等测试场景。",
+      "dependencies": ["T060"],
+      "acceptance_criteria": [
+        "添加端口配置测试（rte_eth_dev_configure 封装）",
+        "添加 RX/TX 队列设置测试",
+        "添加端口启动/停止测试",
+        "添加链路状态检查测试",
+        "端口管理模块测试覆盖率达到 80% 以上"
+      ],
+      "priority": "P1",
+      "test_requirements": {
+        "unit": "端口管理单元测试通过",
+        "integration": "端口初始化集成测试",
+        "system": "真实端口初始化测试"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 3,
+      "files": [
+        "tests/unit/core/test_port_manager.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T063",
+      "name": "添加数据面转发测试",
+      "phase": 9,
+      "description": "添加数据面 API 测试覆盖：rte_eth_rx_burst、rte_eth_tx_burst、rte_eth_tx_buffer。当前这些关键 API 没有任何测试覆盖。包括数据包接收、转发逻辑、发送缓冲区操作等测试场景。",
+      "dependencies": ["T061"],
+      "acceptance_criteria": [
+        "添加 rx_burst 接收数据包测试",
+        "添加 tx_burst 发送数据包测试",
+        "添加 tx_buffer 缓冲区操作测试",
+        "添加 L2 转发逻辑测试（端口对转发）",
+        "添加 MAC 地址更新测试",
+        "数据面 API 测试覆盖率达到 70% 以上"
+      ],
+      "priority": "P1",
+      "test_requirements": {
+        "unit": "数据面单元测试（Mock mbuf）",
+        "integration": "端到端转发测试",
+        "system": "真实流量转发测试"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 4,
+      "files": [
+        "tests/unit/forwarding/test_l2fwd_main_loop.cpp",
+        "tests/unit/core/test_tx_buffer.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T064",
+      "name": "完善 TX 缓冲区测试",
+      "phase": 9,
+      "description": "扩展 test_tx_buffer.cpp 测试覆盖，增加缓冲区满时刷新、定时刷新、发送失败回调等测试场景。",
+      "dependencies": ["T060"],
+      "acceptance_criteria": [
+        "添加缓冲区满时自动刷新测试",
+        "添加定时刷新测试（~100us）",
+        "添加发送失败回调测试",
+        "添加批量发送测试",
+        "TX 缓冲区测试覆盖率达到 80% 以上"
+      ],
+      "priority": "P1",
+      "test_requirements": {
+        "unit": "TX 缓冲区单元测试通过",
+        "integration": "与端口管理集成测试",
+        "system": "真实 TX 发送测试"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 2,
+      "files": [
+        "tests/unit/core/test_tx_buffer.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T065",
+      "name": "添加边界条件测试",
+      "phase": 9,
+      "description": "添加边界条件和错误处理路径测试：端口数超过最大限制、内存池耗尽、TX 队列满、RX 队列空等场景。",
+      "dependencies": ["T062", "T063", "T064"],
+      "acceptance_criteria": [
+        "添加端口数超限测试",
+        "添加内存池耗尽测试",
+        "添加 TX 队列满测试",
+        "添加 RX 队列空测试",
+        "添加无效参数测试",
+        "边界条件测试覆盖主要错误路径"
+      ],
+      "priority": "P2",
+      "test_requirements": {
+        "unit": "边界条件单元测试通过",
+        "integration": "N/A",
+        "system": "N/A"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 3,
+      "files": [
+        "tests/unit/core/test_port_manager.cpp",
+        "tests/unit/core/test_mempool_manager.cpp",
+        "tests/unit/core/test_tx_buffer.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T066",
+      "name": "验证测试覆盖率达标",
+      "phase": 9,
+      "description": "运行完整测试套件，验证测试覆盖率达标（>=70%），生成覆盖率报告，更新 progress.md。",
+      "dependencies": ["T060", "T061", "T062", "T063", "T064", "T065"],
+      "acceptance_criteria": [
+        "所有单元测试通过（0 失败，0 跳过）",
+        "所有系统测试通过（使用真实硬件）",
+        "代码覆盖率 >= 70%",
+        "生成覆盖率报告",
+        "更新 progress.md 记录 Phase 9 完成情况"
+      ],
+      "priority": "P1",
+      "test_requirements": {
+        "unit": "所有单元测试通过",
+        "integration": "所有集成测试通过",
+        "system": "完整系统测试套件（含硬件测试）"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 2,
+      "files": [
+        ".refactor/progress.md",
+        "coverage_report.txt"
+      ],
+      "status": "pending"
     }
   ],
   "task_summary": {
-    "total_tasks": 53,
+    "total_tasks": 60,
     "phase_distribution": {
       "0": 4,
       "1": 4,
@@ -1472,9 +1667,10 @@
       "5": 3,
       "6": 9,
       "7": 9,
-      "8": 15
+      "8": 15,
+      "9": 7
     },
-    "estimated_total_hours": 145,
+    "estimated_total_hours": 165,
     "phase7_parallel_groups": {
       "group1_independent": ["T036", "T041", "T042", "T043"],
       "group2_depends_group1": ["T037"],
@@ -1496,6 +1692,19 @@
       "throw_statements": 0,
       "try_catch_blocks": 0,
       "noexcept_coverage": "100%"
+    },
+    "phase9_parallel_groups": {
+      "group1_fix_failures": ["T060"],
+      "group2_hardware_tests": ["T061"],
+      "group3_extend_coverage": ["T062", "T063", "T064"],
+      "group4_edge_cases": ["T065"],
+      "group5_verification": ["T066"]
+    },
+    "phase9_targets": {
+      "unit_test_failures": 0,
+      "system_test_pass_rate": "100%",
+      "code_coverage": ">= 70%",
+      "hardware_test_enabled": true
     }
   }
 }
