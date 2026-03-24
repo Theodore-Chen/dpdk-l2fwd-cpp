@@ -1,6 +1,6 @@
 {
   "project": "dpdk-l2fwd-cpp-refactor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "DPDK l2fwd C++ 重构项目任务列表",
   "phases": [
     {
@@ -32,6 +32,11 @@
       "id": 5,
       "name": "集成与测试",
       "description": "主函数集成、代码质量检查和系统测试"
+    },
+    {
+      "id": 6,
+      "name": "架构重构",
+      "description": "修复架构偏差，使设计回归原始l2fwd的简洁模型"
     }
   ],
   "tasks": [
@@ -587,18 +592,223 @@
         "tests/system/test_l2fwd_system.cpp"
       ],
       "status": "completed"
+    },
+    {
+      "id": "T020",
+      "name": "引入端口对映射抽象",
+      "phase": 6,
+      "description": "创建 PortPairMapper 类，显式建模端口对转发关系，替代当前的MAC学习机制。原始l2fwd使用 l2fwd_dst_ports[portid] 直接查找目标端口，C++版本缺失此核心概念。",
+      "dependencies": [
+        "T019"
+      ],
+      "acceptance_criteria": [
+        "实现端口对映射数据结构：port0↔port1, port2↔port3",
+        "支持命令行 --portmap 参数自定义映射",
+        "提供 O(1) 的目标端口查找接口",
+        "单元测试覆盖所有映射场景"
+      ],
+      "rationale": "原始C代码的核心是 l2fwd_dst_ports[] 数组，直接表达端口转发关系。C++版本缺失此概念，导致转发逻辑过度复杂。",
+      "test_requirements": {
+        "unit": "端口对映射逻辑测试",
+        "integration": "与转发模块集成测试",
+        "system": "双端口转发测试"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": [
+        "src/core/port_pair_mapper.hpp",
+        "src/core/port_pair_mapper.cpp",
+        "tests/unit/core/test_port_pair_mapper.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T021",
+      "name": "重构L2Forwarder为简单端口对转发",
+      "phase": 6,
+      "description": "移除L2Forwarder中的MAC学习/查找/泛洪逻辑，改为使用PortPairMapper进行简单端口对转发。当前实现与原始l2fwd的设计意图完全不同。",
+      "dependencies": [
+        "T020"
+      ],
+      "acceptance_criteria": [
+        "移除MAC表及相关学习/老化逻辑",
+        "使用PortPairMapper查找目标端口",
+        "保留MAC地址更新功能（可选）",
+        "数据面函数保持noexcept",
+        "转发路径代码行数减少50%以上"
+      ],
+      "rationale": "原始l2fwd是简单的端口对转发，不涉及MAC学习。C++版本实现了完整的二层交换机逻辑，这是功能性偏差，不是原始设计意图。",
+      "test_requirements": {
+        "unit": "简化后的转发逻辑测试",
+        "integration": "端到端转发测试",
+        "system": "双端口回环测试"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 6,
+      "files": [
+        "src/forwarding/l2_forwarder.hpp",
+        "src/forwarding/l2_forwarder.cpp",
+        "tests/unit/forwarding/test_l2_forwarder.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T022",
+      "name": "引入LcoreQueueConfig抽象",
+      "phase": 6,
+      "description": "创建LcoreQueueConfig类，显式建模每个lcore负责哪些端口的RX队列。原始C代码使用 lcore_queue_conf[lcore_id].rx_port_list[] 数组，这是多核并行的核心抽象。",
+      "dependencies": [
+        "T019"
+      ],
+      "acceptance_criteria": [
+        "实现LcoreQueueConfig数据结构",
+        "支持轮询方式分配端口到lcore",
+        "支持 -q 参数控制每lcore的队列数",
+        "提供端口到lcore的映射查询接口"
+      ],
+      "rationale": "原始代码的 lcore_queue_conf 是多核处理的核心，记录每个lcore轮询哪些端口。C++版本将此概念分散到LcoreScheduler和main.cpp中，丢失了清晰的抽象。",
+      "test_requirements": {
+        "unit": "lcore队列配置逻辑测试",
+        "integration": "与lcore调度集成测试",
+        "system": "多lcore运行测试"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": [
+        "src/core/lcore_queue_config.hpp",
+        "src/core/lcore_queue_config.cpp",
+        "tests/unit/core/test_lcore_queue_config.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T023",
+      "name": "简化LcoreScheduler设计",
+      "phase": 6,
+      "description": "简化LcoreScheduler，移除过度设计的任务抽象，回归原始l2fwd的简洁模型。原始代码使用 rte_eal_mp_remote_launch() 一行代码启动所有lcore。",
+      "dependencies": [
+        "T022"
+      ],
+      "acceptance_criteria": [
+        "移除复杂的任务状态管理",
+        "简化为启动/等待两个核心操作",
+        "保持与原始rte_eal_mp_remote_launch的等价性",
+        "代码行数减少50%以上"
+      ],
+      "rationale": "原始代码使用 rte_eal_mp_remote_launch(l2fwd_launch_one_lcore, NULL, CALL_MAIN) 启动工作线程，极其简洁。C++版本的LcoreScheduler引入了不必要的任务抽象和复杂状态管理。",
+      "test_requirements": {
+        "unit": "简化后的调度逻辑测试",
+        "integration": "多lcore启动测试",
+        "system": "多核转发测试"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": [
+        "src/core/lcore_scheduler.hpp",
+        "src/core/lcore_scheduler.cpp",
+        "tests/unit/core/test_lcore_scheduler.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T024",
+      "name": "创建L2fwdMainLoop主循环类",
+      "phase": 6,
+      "description": "创建L2fwdMainLoop类，封装原始l2fwd_main_loop的核心逻辑，包括：RX burst、端口对转发、TX buffer刷新、统计打印触发。",
+      "dependencies": [
+        "T021",
+        "T022",
+        "T023"
+      ],
+      "acceptance_criteria": [
+        "封装完整的转发主循环",
+        "支持TX buffer定时刷新（~100us）",
+        "主lcore负责统计打印",
+        "数据面路径保持noexcept",
+        "与原始l2fwd_main_loop逻辑等价"
+      ],
+      "rationale": "原始代码的 l2fwd_main_loop() 是数据面的核心，逻辑清晰。C++版本将此逻辑分散到L2Forwarder::forward_packets()和main.cpp的循环中，增加了理解成本。",
+      "test_requirements": {
+        "unit": "主循环逻辑测试（Mock）",
+        "integration": "完整转发流程测试",
+        "system": "真实流量转发测试"
+      },
+      "assigned_subagent": "forwarding",
+      "estimated_hours": 6,
+      "files": [
+        "src/forwarding/l2fwd_main_loop.hpp",
+        "src/forwarding/l2fwd_main_loop.cpp",
+        "tests/unit/forwarding/test_l2fwd_main_loop.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T025",
+      "name": "重构main.cpp初始化流程",
+      "phase": 6,
+      "description": "重构main.cpp，使用新的简化模块组合初始化流程，使其与原始C代码的初始化顺序保持一致。",
+      "dependencies": [
+        "T024"
+      ],
+      "acceptance_criteria": [
+        "初始化顺序与原始C代码一致",
+        "使用LcoreQueueConfig分配端口到lcore",
+        "使用PortPairMapper建立端口对映射",
+        "使用L2fwdMainLoop启动转发循环",
+        "main.cpp代码行数减少30%以上"
+      ],
+      "rationale": "原始C代码的main()函数初始化流程清晰：EAL→信号→参数解析→端口映射→lcore分配→内存池→端口初始化→启动lcore。C++版本分散了这些步骤。",
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "完整初始化流程测试",
+        "system": "应用启动和关闭测试"
+      },
+      "assigned_subagent": "core",
+      "estimated_hours": 4,
+      "files": [
+        "src/main.cpp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T026",
+      "name": "更新系统测试验证重构",
+      "phase": 6,
+      "description": "更新系统测试，验证架构重构后的功能正确性和性能。确保与原始l2fwd行为一致。",
+      "dependencies": [
+        "T025"
+      ],
+      "acceptance_criteria": [
+        "所有原有系统测试通过",
+        "添加端口对转发正确性测试",
+        "添加多lcore分配测试",
+        "性能与原始l2fwd相当（误差<10%）"
+      ],
+      "rationale": "架构重构后需要验证功能正确性和性能回归。",
+      "test_requirements": {
+        "unit": "N/A",
+        "integration": "N/A",
+        "system": "完整系统测试套件"
+      },
+      "assigned_subagent": "test",
+      "estimated_hours": 4,
+      "files": [
+        "tests/system/test_l2fwd_system.cpp"
+      ],
+      "status": "pending"
     }
   ],
   "task_summary": {
-    "total_tasks": 20,
+    "total_tasks": 27,
     "phase_distribution": {
       "0": 4,
       "1": 4,
       "2": 3,
       "3": 4,
       "4": 2,
-      "5": 3
+      "5": 3,
+      "6": 7
     },
-    "estimated_total_hours": 66
+    "estimated_total_hours": 102
   }
 }
