@@ -332,21 +332,7 @@ int run_all_tests() {
 
 
 int main(int argc, char* argv[]) {
-    // 解析命令行参数
-    bool verbose = false;
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "-v") == 0 ||
-            std::strcmp(argv[i], "--verbose") == 0) {
-            verbose = true;
-        }
-    }
-
-    // 设置日志级别
-    if (verbose) {
-        l2fwd::common::set_log_level(l2fwd::common::LogLevel::DEBUG);
-    } else {
-        l2fwd::common::set_log_level(l2fwd::common::LogLevel::ERROR);
-    }
-
+    (void)argc;
+    (void)argv;
     return run_all_tests();
 }

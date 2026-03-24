@@ -95,7 +95,6 @@ int forward_task_func(void* arg) {
 // ============================================================================
 
 int main(int argc, char* argv[]) {
-    l2fwd::common::set_log_level(l2fwd::common::LogLevel::INFO);
     L2FWD_LOG_INFO("%s", "DPDK l2fwd C++ 重构项目启动");
 
     try {
