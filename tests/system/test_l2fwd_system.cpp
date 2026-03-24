@@ -16,7 +16,6 @@
 #include "core/mempool_manager.hpp"
 #include "core/port_manager.hpp"
 #include "dpdk/eal_init.hpp"
-#include "forwarding/l2_forwarder.hpp"
 #include "signal/signal_handler.hpp"
 
 
