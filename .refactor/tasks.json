@@ -868,7 +868,7 @@
         "tests/unit/forwarding/test_l2_forwarder.cpp",
         "CMakeLists.txt"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T037",
@@ -893,7 +893,7 @@
       "files": [
         "src/main.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T038",
@@ -923,7 +923,7 @@
         "src/core/port_manager.cpp",
         "CMakeLists.txt"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T039",
@@ -953,7 +953,7 @@
         "src/core/mempool_manager.cpp",
         "CMakeLists.txt"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T040",
@@ -1007,7 +1007,7 @@
         "src/common/logger.hpp",
         "src/common/logger.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T042",
@@ -1034,7 +1034,7 @@
         "src/main.cpp",
         "CMakeLists.txt"
       ],
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "T043",
@@ -1087,7 +1087,7 @@
       "files": [
         "tests/system/test_l2fwd_system.cpp"
       ],
-      "status": "pending"
+      "status": "completed"
     }
   ],
   "task_summary": {
