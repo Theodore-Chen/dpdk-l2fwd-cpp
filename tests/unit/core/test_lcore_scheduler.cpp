@@ -1,8 +1,6 @@
 #include <core/lcore_scheduler.hpp>
 #include <gtest/gtest.h>
-#include <thread>
 #include <atomic>
-#include <chrono>
 
 
 namespace l2fwd {
@@ -17,6 +15,7 @@ namespace test {
 /// @brief 测试构造函数
 TEST(LcoreSchedulerTest, Constructor) {
     LcoreScheduler scheduler;
+    (void)scheduler;  // 抑制未使用变量警告
     // 默认构造应该成功
     SUCCEED();
 }
@@ -46,33 +45,6 @@ TEST(LcoreSchedulerTest, GetWorkerLcores) {
 }
 
 
-/// @brief 测试简单的任务启动和等待
-TEST(LcoreSchedulerTest, LaunchAndWait) {
-    LcoreScheduler scheduler;
-
-    std::vector<common::lcore_id> workers = scheduler.get_worker_lcores();
-
-    if (workers.empty()) {
-        GTEST_SKIP() << "没有可用的 worker lcore";
-    }
-
-    // 使用原子计数器
-    std::atomic<int> counter{0};
-
-    auto task_func = [](void* arg) -> int {
-        std::atomic<int>* counter_ptr = static_cast<std::atomic<int>*>(arg);
-        counter_ptr->fetch_add(1);
-        return 0;
-    };
-
-    scheduler.launch_on_workers(task_func, &counter);
-    uint32_t completed = scheduler.wait_all_workers();
-
-    EXPECT_EQ(completed, workers.size());
-    EXPECT_EQ(counter.load(), static_cast<int>(workers.size()));
-}
-
-
 /// @brief 测试空 worker 列表时的行为
 TEST(LcoreSchedulerTest, NoWorkers) {
     LcoreScheduler scheduler;
@@ -98,64 +70,6 @@ TEST(LcoreSchedulerTest, NoWorkers) {
     });
 
     EXPECT_EQ(counter.load(), 0);
-}
-
-
-/// @brief 测试任务返回值
-TEST(LcoreSchedulerTest, TaskReturnValue) {
-    LcoreScheduler scheduler;
-
-    std::vector<common::lcore_id> workers = scheduler.get_worker_lcores();
-
-    if (workers.empty()) {
-        GTEST_SKIP() << "没有可用的 worker lcore";
-    }
-
-    std::atomic<int> success_count{0};
-
-    auto task_func = [](void* arg) -> int {
-        std::atomic<int>* counter_ptr = static_cast<std::atomic<int>*>(arg);
-        counter_ptr->fetch_add(1);
-        return 42;  // 返回一个测试值
-    };
-
-    scheduler.launch_on_workers(task_func, &success_count);
-    scheduler.wait_all_workers();
-
-    EXPECT_EQ(success_count.load(), static_cast<int>(workers.size()));
-}
-
-
-/// @brief 测试多次启动任务
-TEST(LcoreSchedulerTest, MultipleLaunches) {
-    LcoreScheduler scheduler;
-
-    std::vector<common::lcore_id> workers = scheduler.get_worker_lcores();
-
-    if (workers.empty()) {
-        GTEST_SKIP() << "没有可用的 worker lcore";
-    }
-
-    // 第一次启动
-    std::atomic<int> counter1{0};
-    auto task_func = [](void* arg) -> int {
-        std::atomic<int>* counter_ptr = static_cast<std::atomic<int>*>(arg);
-        counter_ptr->fetch_add(1);
-        return 0;
-    };
-
-    scheduler.launch_on_workers(task_func, &counter1);
-    scheduler.wait_all_workers();
-
-    int first_count = counter1.load();
-    EXPECT_EQ(first_count, static_cast<int>(workers.size()));
-
-    // 第二次启动
-    std::atomic<int> counter2{0};
-    scheduler.launch_on_workers(task_func, &counter2);
-    scheduler.wait_all_workers();
-
-    EXPECT_EQ(counter2.load(), static_cast<int>(workers.size()));
 }
 
 

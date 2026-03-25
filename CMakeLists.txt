@@ -257,6 +257,13 @@ if(BUILD_TESTING)
     file(GLOB_RECURSE SYSTEM_TEST_SOURCES
         ${CMAKE_SOURCE_DIR}/tests/system/*.cpp
     )
+    # 排除硬件测试文件（有独立的 main 函数）
+    list(FILTER SYSTEM_TEST_SOURCES EXCLUDE REGEX ".*test_l2fwd_hardware.*")
+
+    # 硬件测试源文件（需要真实网卡）
+    set(HARDWARE_TEST_SOURCES
+        ${CMAKE_SOURCE_DIR}/tests/system/test_l2fwd_hardware.cpp
+    )
 
     # 创建单元测试可执行文件
     if(UNIT_TEST_SOURCES)
@@ -316,6 +323,24 @@ if(BUILD_TESTING)
         gtest_discover_tests(system_tests ${DISCOVERY_TIMEOUT_SEC}
             TEST_LABEL "system"
         )
+    endif()
+
+    # 创建硬件测试可执行文件（需要真实网卡，手动运行）
+    if(EXISTS ${HARDWARE_TEST_SOURCES})
+        add_executable(hardware_tests ${HARDWARE_TEST_SOURCES})
+        target_link_libraries(hardware_tests
+            PRIVATE
+                l2fwd_common
+                GTest::gtest
+                GTest::gtest_main
+        )
+        target_include_directories(hardware_tests
+            PRIVATE
+                ${COMMON_INCLUDE_DIRS}
+                ${DPDK_INCLUDE_DIRS}
+        )
+        # 不自动注册测试，需要手动运行
+        message(STATUS "  硬件测试:        hardware_tests (手动运行)")
     endif()
 endif()
 
