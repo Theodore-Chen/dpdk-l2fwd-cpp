@@ -8,14 +8,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DPDK l2fwd C++ 重构项目 - 将 DPDK 官方 l2fwd 示例从 C 重构为现代 C++17。
 
-**当前状态**: Phase 8 完成 (53/53 任务)
+**当前状态**: Phase 9 测试完善中 (56/60 任务, 93%)
 
 | 指标 | 状态 |
 |------|------|
 | 源代码行数 | 6,873 行 |
+| 头文件数 | 15 个 |
 | 目录数 | 6 个 |
-| throw/try/catch | 0 |
+| throw/try/catch | 0 ✅ |
+| 单元测试 | 269 通过 / 10 跳过 / 0 失败 |
 | 系统测试 | 5/5 通过 |
+
+**Phase 9 进度** (测试完善):
+- ✅ T060: 修复 LcoreScheduler 测试失败
+- ✅ T061: 添加真实网卡系统测试
+- 🔄 T062-T066: 测试覆盖完善 (待完成)
 
 ---
 
@@ -75,7 +82,7 @@ sudo ./scripts/bind_nic.sh unbind   # 恢复到内核驱动
 
 ```
 src/
-├── common/             # 基础类型、常量、日志、Result 类型
+├── common/             # 基础类型、常量、日志、Result 类型、信号处理
 │   ├── types.hpp       # 类型别名 (port_id, queue_id 等)
 │   ├── constants.hpp   # 常量定义
 │   ├── logger.hpp      # 日志宏
@@ -96,6 +103,8 @@ src/
 │   └── l2fwd_main_loop.*    # L2 转发主循环
 └── main.cpp            # 应用入口
 ```
+
+> **架构亮点**：Phase 8 重构后，所有模块使用 `Result<T, E>` 替代异常，目录结构精简为 6 个模块。
 
 ### 初始化流程（main.cpp）
 
